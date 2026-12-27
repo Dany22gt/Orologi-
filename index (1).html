@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orologi</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,sans-serif}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#alto{position:fixed;top:0;left:0;right:0;max-height:55%;overflow:auto;padding:12px;background:rgba(0,0,0,.72)}
+#basso{position:fixed;bottom:0;left:0;right:0;padding:10px 12px 70px;background:rgba(0,0,0,.6)}
+input,button{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
+button{margin-top:8px}
+#go{background:#c9a227;color:#111;font-weight:700}
+#out{white-space:pre-wrap;line-height:1.4;font-size:15px}
+#prezzi a{display:inline-block;margin:8px 8px 0 0;padding:8px;border:1px solid #c9a227;border-radius:8px;color:#c9a227}
+#conta{font-size:14px;text-align:center}
+</style>
+</head>
+<body>
+<video id="video" autoplay playsinline muted></video>
+<div id="alto">
+<input id="key" type="password" autocomplete="off" placeholder="Chiave API Gemini">
+<div id="out">Inquadra il quadrante e tocca Analizza.</div>
+<div id="prezzi" hidden><a id="ebay" target="_blank" rel="noopener">Venduti eBay</a><a id="c24" target="_blank" rel="noopener">Chrono24</a></div>
+</div>
+<div id="basso">
+<div id="conta">Foto in memoria: 0</div>
+<button id="go">Scatta e analizza</button>
+<button id="reset">Nuovo orologio</button>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+try { $('key').value = localStorage.getItem('gkey') || ''; } catch (e) {}
+
+// Rimpicciolisce la foto per inviarla più velocemente
+async function prepara(file) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = img.width * k; c.height = img.height * k;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return { inline_data: { mime_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] } };
+}
+
+const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano, testo semplice:
+Marca:
+Modello:
+Referenza probabile:
+Anni di produzione:
+Movimento:
+Stima di mercato indicativa (euro, come intervallo):
+Quanto sei sicuro (bassa, media, alta) e perché:
+Foto o dettagli che aiuterebbero:
+Non inventare: se un dato non si legge o non è deducibile, scrivi "non determinabile". Non dichiarare l'autenticità.
+Chiudi con una sola riga che inizia con RICERCA: seguita da marca, modello e referenza, senza altro.`;
+
+let foto = [], precedente = '';
+
+navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } } })
+  .then(flusso => { $('video').srcObject = flusso; })
+  .catch(e => { $('out').textContent = 'Fotocamera non disponibile (' + e.name + '). Consenti l\'accesso e ricarica la pagina.'; });
+
+async function scatta() {
+  const v = $('video');
+  if (!v.videoWidth) { $('out').textContent = 'La fotocamera non è pronta. Controlla il permesso e ricarica.'; return; }
+  if (!$('key').value.trim()) { $('out').textContent = 'Inserisci prima la chiave.'; return; }
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9));
+  foto.push(await prepara(blob));
+  if (foto.length > 4) foto.shift();
+  $('conta').textContent = 'Foto in memoria: ' + foto.length;
+  analizza();
+}
+
+$('reset').onclick = () => {
+  foto = []; precedente = '';
+  $('conta').textContent = 'Foto in memoria: 0';
+  $('out').textContent = '';
+  $('prezzi').hidden = true;
+};
+
+$('go').onclick = scatta;
+
+async function analizza() {
+  const key = $('key').value.trim();
+  if (!key || !foto.length) { $('out').textContent = 'Inserisci la chiave e almeno una foto.'; return; }
+  try { localStorage.setItem('gkey', key); } catch (e) {}
+  $('key').hidden = true;
+  const occupa = v => ['go', 'reset'].forEach(id => $(id).disabled = v);
+  occupa(true);
+  $('prezzi').hidden = true;
+  const vecchia = precedente ? '\n\nStima precedente:\n' + precedente : '';
+  $('out').textContent = 'Sto analizzando ' + foto.length + ' foto...' + vecchia;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 90000);
+  try {
+    const parts = [{ text: domanda }, ...foto];
+    const chiama = modello => fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modello + ':generateContent', {
+      method: 'POST',
+      signal: stop.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts }] })
+    });
+    let r = await chiama('gemini-flash-latest');
+    // Se il modello principale è sovraccarico, prova quello leggero
+    const leggero = r.status === 503;
+    if (leggero) r = await chiama('gemini-flash-lite-latest');
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message || r.status);
+    const testo = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
+    if (testo) precedente = testo;
+    $('out').textContent = testo ? (leggero ? '(Risposta del modello leggero, meno preciso)\n\n' : '') + testo : 'Nessuna risposta, riprova.' + vecchia;
+    const q = testo?.match(/RICERCA:\**\s*(.+)/)?.[1].replace(/\*|non determinabile/gi, '').trim();
+    if (q) {
+      $('ebay').href = 'https://www.ebay.it/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=' + encodeURIComponent(q);
+      $('c24').href = 'https://www.chrono24.it/search/index.htm?query=' + encodeURIComponent(q);
+      $('prezzi').hidden = false;
+    }
+  } catch (e) {
+    $('key').hidden = false;
+    $('out').textContent = (e.name === 'AbortError' ? 'Troppo tempo, tocca di nuovo Scatta.' : 'Errore: ' + e.message) + vecchia;
+  }
+  clearTimeout(timer);
+  occupa(false);
+}
+</script>
+</body>
+</html>
