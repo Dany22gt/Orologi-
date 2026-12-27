@@ -13,6 +13,9 @@ video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
 input,button{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
 button{margin-top:8px}
 #go{background:#c9a227;color:#111;font-weight:700}
+#campi{margin:8px 0 0}
+#campi dt{font-size:12px;color:#c9a227;text-transform:uppercase}
+#campi dd{margin:2px 0 8px;padding:6px 10px;border:1px solid #444;border-radius:6px;min-height:1.4em}
 #out{white-space:pre-wrap;line-height:1.4;font-size:15px}
 #prezzi a{display:inline-block;margin:8px 8px 0 0;padding:8px;border:1px solid #c9a227;border-radius:8px;color:#c9a227}
 #conta{font-size:14px;text-align:center}
@@ -23,6 +26,7 @@ button{margin-top:8px}
 <div id="alto">
 <input id="key" type="password" autocomplete="off" placeholder="Chiave API Gemini">
 <div id="out">Inquadra il quadrante e tocca Analizza.</div>
+<dl id="campi"></dl>
 <div id="prezzi" hidden><a id="ebay" target="_blank" rel="noopener">Venduti eBay</a><a id="c24" target="_blank" rel="noopener">Chrono24</a></div>
 </div>
 <div id="basso">
@@ -44,17 +48,20 @@ async function prepara(file) {
   return { inline_data: { mime_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] } };
 }
 
-const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano, testo semplice:
-Marca:
-Modello:
-Referenza probabile:
-Anni di produzione:
-Movimento:
-Stima di mercato indicativa (euro, come intervallo):
-Quanto sei sicuro (bassa, media, alta) e perché:
-Foto o dettagli che aiuterebbero:
-Non inventare: se un dato non si legge o non è deducibile, scrivi "non determinabile". Non dichiarare l'autenticità.
-Chiudi con una sola riga che inizia con RICERCA: seguita da marca, modello e referenza, senza altro.`;
+const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano con un oggetto JSON con queste chiavi, tutte di tipo testo:
+marca, modello, referenza (la più probabile), anni (di produzione), movimento, stima (di mercato indicativa in euro, come intervallo), sicurezza (bassa, media o alta, e perché), consigli (foto o dettagli che aiuterebbero).
+Non inventare: se un dato non si legge o non è deducibile, scrivi "non determinabile". Non dichiarare l'autenticità.`;
+
+const nomi = { marca: 'Marca', modello: 'Modello', referenza: 'Referenza', anni: 'Anni', movimento: 'Movimento', stima: 'Stima indicativa', sicurezza: 'Sicurezza', consigli: 'Consigli' };
+
+function mostra(dati) {
+  $('campi').replaceChildren(...Object.entries(nomi).flatMap(([k, nome]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = nome;
+    dd.textContent = dati[k] || '—';
+    return [dt, dd];
+  }));
+}
 
 let foto = [], precedente = '';
 
@@ -80,6 +87,7 @@ $('reset').onclick = () => {
   foto = []; precedente = '';
   $('conta').textContent = 'Foto in memoria: 0';
   $('out').textContent = '';
+  $('campi').replaceChildren();
   $('prezzi').hidden = true;
 };
 
@@ -93,8 +101,8 @@ async function analizza() {
   const occupa = v => ['go', 'reset'].forEach(id => $(id).disabled = v);
   occupa(true);
   $('prezzi').hidden = true;
-  const vecchia = precedente ? '\n\nStima precedente:\n' + precedente : '';
-  $('out').textContent = 'Sto analizzando ' + foto.length + ' foto...' + vecchia;
+  mostra({});
+  $('out').textContent = 'Sto analizzando ' + foto.length + ' foto...';
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 90000);
   try {
@@ -103,7 +111,7 @@ async function analizza() {
       method: 'POST',
       signal: stop.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ parts }] })
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json' } })
     });
     let r = await chiama('gemini-flash-latest');
     // Se il modello principale è sovraccarico, prova quello leggero
@@ -112,9 +120,13 @@ async function analizza() {
     const j = await r.json();
     if (!r.ok) throw new Error(j.error?.message || r.status);
     const testo = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
-    if (testo) precedente = testo;
-    $('out').textContent = testo ? (leggero ? '(Risposta del modello leggero, meno preciso)\n\n' : '') + testo : 'Nessuna risposta, riprova.' + vecchia;
-    const q = testo?.match(/RICERCA:\**\s*(.+)/)?.[1].replace(/\*|non determinabile/gi, '').trim();
+    if (!testo) throw new Error('Nessuna risposta, riprova.');
+    let dati = JSON.parse(testo);
+    if (Array.isArray(dati)) dati = dati[0];
+    precedente = testo;
+    mostra(dati);
+    $('out').textContent = leggero ? 'Risposta del modello leggero, meno preciso.' : '';
+    const q = [dati.marca, dati.modello, dati.referenza].filter(v => v && !/non determinabile/i.test(v)).join(' ');
     if (q) {
       $('ebay').href = 'https://www.ebay.it/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=' + encodeURIComponent(q);
       $('c24').href = 'https://www.chrono24.it/search/index.htm?query=' + encodeURIComponent(q);
@@ -122,7 +134,7 @@ async function analizza() {
     }
   } catch (e) {
     $('key').hidden = false;
-    $('out').textContent = (e.name === 'AbortError' ? 'Troppo tempo, tocca di nuovo Scatta.' : 'Errore: ' + e.message) + vecchia;
+    $('out').textContent = (e.name === 'AbortError' ? 'Troppo tempo, tocca di nuovo Scatta.' : 'Errore: ' + e.message);
   }
   clearTimeout(timer);
   occupa(false);
