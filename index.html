@@ -22,6 +22,8 @@ button{margin-top:8px}
 #out{white-space:pre-wrap;line-height:1.4;font-size:15px}
 #prezzi a{display:inline-block;margin:8px 8px 0 0;padding:8px;border:1px solid #c9a227;border-radius:8px;color:#c9a227}
 #conta{font-size:14px;text-align:center}
+#mio input{margin-top:8px}
+#totale{white-space:pre-line;color:#c9a227}
 #storia{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:2}
 #storia[hidden]{display:none}
 .voce{display:flex;gap:10px;align-items:center;margin-top:12px}
@@ -36,6 +38,7 @@ button{margin-top:8px}
 <input id="key" type="password" autocomplete="off" placeholder="Chiave API Gemini">
 <div id="out">Inquadra il quadrante e tocca Analizza.</div>
 <dl id="campi"></dl>
+<div id="mio" hidden><input id="prezzo" type="number" inputmode="numeric" min="0" placeholder="Prezzo pagato (euro)"><input id="nota" autocomplete="off" placeholder="La tua nota"></div>
 <div id="prezzi" hidden><a id="ebay" target="_blank" rel="noopener">Venduti eBay</a><a id="c24" target="_blank" rel="noopener">Chrono24</a></div>
 </div>
 <div id="basso">
@@ -44,7 +47,7 @@ button{margin-top:8px}
 <button id="reset">Nuovo orologio</button>
 <button id="apri">Cronologia</button>
 </div>
-<div id="storia" hidden><button id="chiudi">Torna alla fotocamera</button><div id="lista"></div></div>
+<div id="storia" hidden><button id="chiudi">Torna alla fotocamera</button><p id="totale"></p><div id="lista"></div></div>
 <script>
 const $ = id => document.getElementById(id);
 try { $('key').value = localStorage.getItem('gkey') || ''; } catch (e) {}
@@ -59,8 +62,8 @@ async function prepara(file) {
   return { inline_data: { mime_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] } };
 }
 
-const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano con un oggetto JSON con queste chiavi, tutte di tipo testo:
-marca, modello, referenza (la più probabile), anni (di produzione), movimento, stima (di mercato indicativa in euro, come intervallo), sicurezza (bassa, media o alta, e perché), consigli (foto o dettagli che aiuterebbero).
+const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano con un oggetto JSON con queste chiavi, tutte di tipo testo tranne stima_min e stima_max, che sono numeri interi in euro senza separatori (null se non determinabile):
+marca, modello, referenza (la più probabile), anni (di produzione), movimento, stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (bassa, media o alta, e perché), consigli (foto o dettagli che aiuterebbero).
 Non inventare: se un dato non si legge o non è deducibile, scrivi "non determinabile". Non dichiarare l'autenticità.`;
 
 const nomi = { marca: 'Marca', modello: 'Modello', referenza: 'Referenza', anni: 'Anni', movimento: 'Movimento', stima: 'Stima indicativa', sicurezza: 'Sicurezza', consigli: 'Consigli' };
@@ -100,6 +103,7 @@ function azzera() {
   $('out').textContent = '';
   $('campi').replaceChildren();
   $('prezzi').hidden = true;
+  scheda(null);
 }
 $('reset').onclick = azzera;
 
@@ -136,24 +140,63 @@ async function salva(dati) {
     corrente = corrente || Date.now();
     const id = corrente;
     const mini = await miniatura(foto[0]);
-    const voci = [{ id, data: new Date().toLocaleString('it-IT'), mini, dati }, ...leggi().filter(v => v.id !== id)];
+    const prima = leggi().find(v => v.id === id) || {};
+    const voci = [{ ...prima, id, data: new Date().toLocaleString('it-IT'), mini, dati }, ...leggi().filter(v => v.id !== id)];
     if (!scrivi(voci)) $('out').textContent = 'Memoria piena: non salvato. Cancella qualche voce dalla cronologia.';
+    else scheda(id);
   } catch (e) { $('out').textContent = 'Non sono riuscito a salvare in cronologia.'; }
+}
+// Prezzo pagato e nota della voce a schermo
+let aperta = null;
+function scheda(id) {
+  const v = leggi().find(x => x.id === id);
+  aperta = v ? id : null;
+  $('mio').hidden = !v;
+  $('prezzo').value = v?.prezzo ?? '';
+  $('nota').value = v?.nota ?? '';
+}
+function annota() {
+  const ok = scrivi(leggi().map(v => v.id === aperta ? { ...v, prezzo: $('prezzo').value, nota: $('nota').value } : v));
+  if (!ok) $('out').textContent = 'Memoria piena: nota non salvata.';
+}
+$('prezzo').oninput = $('nota').oninput = annota;
+
+function valore(d) {
+  let min = Number(d.stima_min), max = Number(d.stima_max);
+  if (!(min > 0 && max > 0)) {
+    // Voci vecchie: ricava i numeri dal testo della stima
+    const n = (String(d.stima || '').match(/\d{1,3}(?:[.\s]\d{3})+|\d+/g) || []).map(x => Number(x.replace(/\D/g, '')));
+    if (!n.length) return null;
+    min = n[0]; max = n[1] || n[0];
+  }
+  return [min, max];
+}
+function totale(voci) {
+  const euro = n => n.toLocaleString('it-IT') + ' €';
+  const stime = voci.map(v => valore(v.dati)).filter(Boolean);
+  const pagati = voci.map(v => Number(v.prezzo)).filter(n => n > 0);
+  const somma = a => a.reduce((t, n) => t + n, 0);
+  const righe = [];
+  if (stime.length) righe.push('Valore stimato: ' + euro(somma(stime.map(x => x[0]))) + ' - ' + euro(somma(stime.map(x => x[1]))) + ' (' + stime.length + ' di ' + voci.length + ' orologi)');
+  if (pagati.length) righe.push('Pagato: ' + euro(somma(pagati)) + ' (' + pagati.length + ' di ' + voci.length + ')');
+  $('totale').textContent = righe.join('\n');
 }
 function elenco() {
   const voci = leggi();
+  totale(voci);
   if (!voci.length) { $('lista').textContent = 'Nessun orologio salvato.'; return; }
   $('lista').replaceChildren(...voci.map(v => {
     const riga = document.createElement('div'), img = document.createElement('img');
     const apri = document.createElement('button'), via = document.createElement('button');
     riga.className = 'voce';
     img.src = v.mini; img.alt = '';
-    apri.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.data].filter(Boolean).join(' · ');
+    apri.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.prezzo && 'pagato ' + v.prezzo + ' €', v.nota, v.data].filter(Boolean).join(' · ');
     apri.onclick = () => {
       if ($('go').disabled) return;
       azzera();
       mostra(v.dati);
       collega(v.dati);
+      scheda(v.id);
       $('out').textContent = 'Salvato il ' + v.data;
       $('storia').hidden = true;
     };
@@ -162,6 +205,7 @@ function elenco() {
       if (!confirm('Cancellare questo orologio?')) return;
       scrivi(leggi().filter(x => x.id !== v.id));
       if (corrente === v.id) corrente = null;
+      if (aperta === v.id) scheda(null);
       elenco();
     };
     riga.append(img, apri, via);
@@ -180,6 +224,7 @@ async function analizza() {
   occupa(true);
   $('prezzi').hidden = true;
   mostra({});
+  scheda(null);
   $('out').textContent = 'Sto analizzando ' + foto.length + ' foto...';
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 90000);
