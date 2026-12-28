@@ -59,7 +59,7 @@ try { $('key').value = localStorage.getItem('gkey') || ''; } catch (e) {}
 // Rimpicciolisce la foto per inviarla più velocemente
 async function prepara(file) {
   const img = await createImageBitmap(file);
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const k = Math.min(1, 1100 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = img.width * k; c.height = img.height * k;
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -260,16 +260,19 @@ async function analizza() {
   const timer = setTimeout(() => stop.abort(), 90000);
   try {
     const parts = [{ text: domanda }, ...foto];
-    const chiama = modello => fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modello + ':generateContent', {
+    const chiama = (modello, veloce = true) => fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modello + ':generateContent', {
       method: 'POST',
       signal: stop.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json' } })
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', ...(veloce && { thinkingConfig: { thinkingLevel: 'low' } }) } })
     });
+    const inizio = Date.now();
     let r = await chiama('gemini-flash-latest');
     // Se il modello principale è sovraccarico, prova quello leggero
     const leggero = r.status === 503;
     if (leggero) r = await chiama('gemini-flash-lite-latest');
+    // Se il modello non accetta l'opzione veloce, riprova senza
+    if (r.status === 400 && /thinking/i.test(await r.clone().text())) r = await chiama(leggero ? 'gemini-flash-lite-latest' : 'gemini-flash-latest', false);
     const j = await r.json();
     if (!r.ok) throw new Error(j.error?.message || r.status);
     const testo = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
@@ -278,7 +281,7 @@ async function analizza() {
     if (Array.isArray(dati)) dati = dati[0];
     precedente = testo;
     mostra(dati);
-    $('out').textContent = leggero ? 'Risposta del modello leggero, meno preciso.' : '';
+    $('out').textContent = 'Risposta in ' + Math.round((Date.now() - inizio) / 1000) + ' secondi.' + (leggero ? ' Modello leggero, meno preciso.' : '');
     collega(dati);
     salva(dati);
   } catch (e) {
