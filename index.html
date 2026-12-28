@@ -11,8 +11,8 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,sans-serif}
 video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
-#alto{position:fixed;top:0;left:0;right:0;max-height:55%;overflow:auto;padding:12px;background:rgba(0,0,0,.72)}
-#basso{position:fixed;bottom:0;left:0;right:0;padding:10px 12px 70px;background:rgba(0,0,0,.6)}
+#alto{position:fixed;top:0;left:0;right:0;max-height:36%;overflow:auto;padding:12px;background:rgba(0,0,0,.72)}
+#basso{position:fixed;bottom:0;left:0;right:0;padding:8px 12px 16px;background:rgba(0,0,0,.6)}
 input,button{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
 button{margin-top:8px}
 #go{background:#c9a227;color:#111;font-weight:700}
@@ -21,7 +21,11 @@ button{margin-top:8px}
 #campi dd{margin:2px 0 8px;padding:6px 10px;border:1px solid #444;border-radius:6px;min-height:1.4em}
 #out{white-space:pre-wrap;line-height:1.4;font-size:15px}
 #prezzi a{display:inline-block;margin:8px 8px 0 0;padding:8px;border:1px solid #c9a227;border-radius:8px;color:#c9a227}
+.riga{display:flex;gap:8px}
+.riga [hidden]{display:none}
 #conta{font-size:14px;text-align:center}
+#scatti{display:flex;gap:8px;justify-content:center;margin-top:6px}
+#scatti img{width:56px;height:56px;object-fit:cover;border:1px solid #c9a227;border-radius:6px}
 #mio input{margin-top:8px}
 #totale{white-space:pre-line;color:#c9a227}
 #storia{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:2}
@@ -42,10 +46,11 @@ button{margin-top:8px}
 <div id="prezzi" hidden><a id="ebay" target="_blank" rel="noopener">Venduti eBay</a><a id="c24" target="_blank" rel="noopener">Chrono24</a></div>
 </div>
 <div id="basso">
-<div id="conta">Foto in memoria: 0</div>
+<div id="conta">Nuovo orologio: inquadra il quadrante</div>
+<div id="scatti"></div>
 <button id="go">Scatta e analizza</button>
-<button id="reset">Nuovo orologio</button>
-<button id="apri">Cronologia</button>
+<button id="riprova" hidden>Riprova analisi</button>
+<div class="riga"><button id="reset" hidden>Altro orologio</button><button id="apri">Cronologia</button></div>
 </div>
 <div id="storia" hidden><button id="chiudi">Torna alla fotocamera</button><button id="esporta">Salva copia su file</button>
 <button id="importa">Ripristina da file</button>
@@ -96,14 +101,15 @@ async function scatta() {
   c.getContext('2d').drawImage(v, 0, 0);
   const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9));
   foto.push(await prepara(blob));
-  if (foto.length > 4) foto.shift();
-  $('conta').textContent = 'Foto in memoria: ' + foto.length;
+  if (foto.length > 4) foto.splice(1, 1); // tiene sempre la prima, il quadrante
+  aggiorna();
   analizza();
 }
 
 function azzera() {
   foto = []; precedente = ''; corrente = null;
-  $('conta').textContent = 'Foto in memoria: 0';
+  aggiorna();
+  $('riprova').hidden = true;
   $('out').textContent = '';
   $('campi').replaceChildren();
   $('prezzi').hidden = true;
@@ -112,6 +118,38 @@ function azzera() {
 $('reset').onclick = azzera;
 
 $('go').onclick = scatta;
+$('riprova').onclick = () => analizza();
+
+// Mostra quali foto ha l'orologio aperto e cambia il testo dei tasti
+function aggiorna() {
+  const stesso = foto.length > 0 || corrente !== null;
+  $('go').textContent = stesso ? 'Aggiungi foto a questo orologio' : 'Scatta e analizza';
+  $('reset').hidden = !stesso;
+  $('conta').textContent = stesso ? 'Foto di questo orologio: ' + foto.length + (foto.length === 4 ? ' (la prossima sostituisce la seconda)' : '') : 'Nuovo orologio: inquadra il quadrante';
+  $('scatti').replaceChildren(...foto.map(f => {
+    const img = document.createElement('img');
+    img.src = 'data:image/jpeg;base64,' + f.inline_data.data;
+    img.alt = '';
+    return img;
+  }));
+}
+
+// Le foto intere stanno in IndexedDB, che ha molto più spazio di localStorage
+function archivio(modo, azione) {
+  return new Promise((ok, no) => {
+    const r = indexedDB.open('orologi', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('foto');
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => {
+      const t = r.result.transaction('foto', modo), q = azione(t.objectStore('foto'));
+      t.oncomplete = () => { r.result.close(); ok(q.result); };
+      t.onabort = () => { r.result.close(); no(t.error); };
+    };
+  });
+}
+const leggiFoto = id => archivio('readonly', a => a.get(id)).catch(() => undefined);
+const scriviFoto = (id, f) => archivio('readwrite', a => a.put(f, id));
+const togliFoto = id => archivio('readwrite', a => a.delete(id)).catch(() => {});
 
 function collega(dati) {
   const q = [dati.marca, dati.modello, dati.referenza].filter(v => v && !/non determinabile/i.test(v)).join(' ');
@@ -143,9 +181,14 @@ async function salva(dati) {
     // Finché non tocchi "Nuovo orologio" aggiorna la stessa voce
     corrente = corrente || Date.now();
     const id = corrente;
-    const mini = await miniatura(foto[0]);
+    const scatti = [...foto];
     const prima = leggi().find(v => v.id === id) || {};
-    const voci = [{ ...prima, id, data: new Date().toLocaleString('it-IT'), mini, dati }, ...leggi().filter(v => v.id !== id)];
+    // Le voci senza foto salvate tengono la miniatura originale
+    const senza = prima.id && !prima.conFoto;
+    const mini = senza ? prima.mini : await miniatura(scatti[0]);
+    let conFoto = false;
+    if (!senza) try { await scriviFoto(id, scatti); conFoto = true; } catch (e) {}
+    const voci = [{ ...prima, id, data: new Date().toLocaleString('it-IT'), mini, dati, conFoto }, ...leggi().filter(v => v.id !== id)];
     if (!scrivi(voci)) $('out').textContent = 'Memoria piena: non salvato. Cancella qualche voce dalla cronologia.';
     else scheda(id);
   } catch (e) { $('out').textContent = 'Non sono riuscito a salvare in cronologia.'; }
@@ -195,9 +238,14 @@ function elenco() {
     riga.className = 'voce';
     img.src = v.mini; img.alt = '';
     apri.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.prezzo && 'pagato ' + v.prezzo + ' €', v.nota, v.data].filter(Boolean).join(' · ');
-    apri.onclick = () => {
+    apri.onclick = async () => {
       if ($('go').disabled) return;
+      const salvate = (await leggiFoto(v.id)) || [];
       azzera();
+      corrente = v.id;
+      foto = [...salvate];
+      precedente = salvate.length ? '' : JSON.stringify(v.dati);
+      aggiorna();
       mostra(v.dati);
       collega(v.dati);
       scheda(v.id);
@@ -208,19 +256,19 @@ function elenco() {
     via.onclick = () => {
       if (!confirm('Cancellare questo orologio?')) return;
       scrivi(leggi().filter(x => x.id !== v.id));
-      if (corrente === v.id) corrente = null;
-      if (aperta === v.id) scheda(null);
+      togliFoto(v.id);
+      if (corrente === v.id) azzera();
       elenco();
     };
     riga.append(img, apri, via);
     return riga;
   }));
 }
-$('esporta').onclick = () => {
+$('esporta').onclick = async () => {
   const voci = leggi();
   if (!voci.length) { $('esito').textContent = 'Non c\'è ancora niente da salvare.'; return; }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(voci)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(await Promise.all(voci.map(async v => ({ ...v, foto: await leggiFoto(v.id) }))))], { type: 'application/json' }));
   a.download = 'orologi-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -236,7 +284,12 @@ $('file').onchange = async e => {
     if (!Array.isArray(nuove) || !nuove.every(v => v && v.id && v.dati && String(v.mini).startsWith('data:image/'))) throw new Error();
     // Aggiunge le voci che mancano, senza toccare quelle presenti
     const presenti = leggi(), ids = new Set(presenti.map(v => v.id));
-    const aggiunte = nuove.filter(v => !ids.has(v.id));
+    const aggiunte = [];
+    for (const { foto: scatti, ...v } of nuove.filter(v => !ids.has(v.id))) {
+      v.conFoto = false;
+      if (Array.isArray(scatti) && scatti.length) try { await scriviFoto(v.id, scatti); v.conFoto = true; } catch (err) {}
+      aggiunte.push(v);
+    }
     if (!scrivi([...presenti, ...aggiunte].sort((a, b) => b.id - a.id))) { $('esito').textContent = 'Memoria piena: non ripristinato.'; return; }
     elenco();
     $('esito').textContent = 'Orologi ripristinati: ' + aggiunte.length + '.';
@@ -250,8 +303,9 @@ async function analizza() {
   if (!key || !foto.length) { $('out').textContent = 'Inserisci la chiave e almeno una foto.'; return; }
   try { localStorage.setItem('gkey', key); } catch (e) {}
   $('key').hidden = true;
-  const occupa = v => ['go', 'reset', 'apri'].forEach(id => $(id).disabled = v);
+  const occupa = v => ['go', 'reset', 'apri', 'riprova'].forEach(id => $(id).disabled = v);
   occupa(true);
+  $('riprova').hidden = true;
   $('prezzi').hidden = true;
   mostra({});
   scheda(null);
@@ -259,7 +313,8 @@ async function analizza() {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 90000);
   try {
-    const parts = [{ text: domanda }, ...foto];
+    const extra = precedente ? '\nDati già raccolti su questo orologio da foto non più disponibili, da precisare con le nuove:\n' + precedente : '';
+    const parts = [{ text: domanda + extra }, ...foto];
     const chiama = (modello, veloce = true) => fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modello + ':generateContent', {
       method: 'POST',
       signal: stop.signal,
@@ -279,14 +334,16 @@ async function analizza() {
     if (!testo) throw new Error('Nessuna risposta, riprova.');
     let dati = JSON.parse(testo);
     if (Array.isArray(dati)) dati = dati[0];
-    precedente = testo;
     mostra(dati);
     $('out').textContent = 'Risposta in ' + Math.round((Date.now() - inizio) / 1000) + ' secondi.' + (leggero ? ' Modello leggero, meno preciso.' : '');
     collega(dati);
-    salva(dati);
+    await salva(dati);
   } catch (e) {
     $('key').hidden = false;
-    $('out').textContent = (e.name === 'AbortError' ? 'Troppo tempo, tocca di nuovo Scatta.' : 'Errore: ' + e.message);
+    $('out').textContent = (e.name === 'AbortError' ? 'Troppo tempo, tocca Riprova analisi.' : 'Errore: ' + e.message);
+    $('riprova').hidden = false;
+    const v = leggi().find(x => x.id === corrente);
+    if (v) { mostra(v.dati); collega(v.dati); scheda(v.id); }
   }
   clearTimeout(timer);
   occupa(false);
