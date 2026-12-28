@@ -72,16 +72,18 @@ async function prepara(file) {
 }
 
 const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano con un oggetto JSON con queste chiavi, tutte di tipo testo tranne stima_min e stima_max, che sono numeri interi in euro senza separatori (null se non determinabile):
-marca, modello, referenza (la più probabile), anni (di produzione), movimento, stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (bassa, media o alta, e perché), consigli (foto o dettagli che aiuterebbero).
+marca, modello, referenza (la più probabile), anni (di produzione), movimento, stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (bassa, media o alta, e perché), consigli (foto o dettagli che aiuterebbero), foto (una riga per ogni foto: che lato o dettaglio si vede e quale informazione aggiunge; se non aggiunge nulla o non si legge, dillo).
+Le foto mostrano lo stesso orologio da lati diversi (quadrante, cassa, fondello, movimento). Esaminale tutte con la stessa attenzione: cerca su ognuna incisioni, numeri di referenza, punzoni e calibro, e aggiorna referenza, anni e sicurezza in base all'insieme. Se le foto si contraddicono, segnalalo in sicurezza.
 Non inventare: se un dato non si legge o non è deducibile, scrivi "non determinabile". Non dichiarare l'autenticità.`;
 
-const nomi = { marca: 'Marca', modello: 'Modello', referenza: 'Referenza', anni: 'Anni', movimento: 'Movimento', stima: 'Stima indicativa', sicurezza: 'Sicurezza', consigli: 'Consigli' };
+const nomi = { marca: 'Marca', modello: 'Modello', referenza: 'Referenza', anni: 'Anni', movimento: 'Movimento', stima: 'Stima indicativa', sicurezza: 'Sicurezza', consigli: 'Consigli', foto: 'Cosa ho letto nelle foto' };
 
 function mostra(dati) {
   $('campi').replaceChildren(...Object.entries(nomi).flatMap(([k, nome]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = nome;
-    dd.textContent = dati[k] || '—';
+    dd.textContent = [].concat(dati[k] || '—').map(x => typeof x === 'object' ? Object.values(x).join(': ') : x).join('\n');
+    dd.style.whiteSpace = 'pre-line';
     return [dt, dd];
   }));
 }
@@ -312,7 +314,8 @@ async function analizza() {
   $('out').textContent = 'Sto analizzando ' + foto.length + ' foto...';
   try {
     const extra = precedente ? '\nDati già raccolti su questo orologio da foto non più disponibili, da precisare con le nuove:\n' + precedente : '';
-    const parts = [{ text: domanda + extra }, ...foto];
+    // Ogni foto ha la sua etichetta, così il modello le considera una per una
+    const parts = [{ text: domanda + extra }, ...foto.flatMap((f, i) => [{ text: 'Foto ' + (i + 1) + ' di ' + foto.length + ':' }, f])];
     // Ogni tentativo ha il suo tempo massimo, lettura della risposta compresa
     const chiama = async (modello, secondi) => {
       const stop = new AbortController();
@@ -328,13 +331,15 @@ async function analizza() {
       } finally { clearTimeout(timer); }
     };
     const inizio = Date.now();
-    let r, leggero = false;
+    let r, leggero = false, motivo = '';
     // Modello principale; se tarda, è sovraccarico o ha finito la quota, passa a quello leggero
     try { r = await chiama('gemini-flash-latest', 25); }
     catch (e) { if (e.name !== 'AbortError') throw e; }
     if (!r || r.status === 429 || r.status >= 500) {
       leggero = true;
-      $('out').textContent = 'Il modello principale non risponde, provo quello leggero...';
+      motivo = !r ? 'nessuna risposta entro 25 secondi' : r.status === 429 ? 'quota esaurita (429)' : 'server sovraccarico (' + r.status + ')';
+      if (r?.j.error?.message) motivo += ': ' + r.j.error.message.slice(0, 200);
+      $('out').textContent = 'Provo il modello leggero. Motivo: ' + motivo;
       r = await chiama('gemini-flash-lite-latest', 45);
     }
     const j = r.j;
@@ -344,7 +349,7 @@ async function analizza() {
     let dati = JSON.parse(testo);
     if (Array.isArray(dati)) dati = dati[0];
     mostra(dati);
-    $('out').textContent = 'Risposta in ' + Math.round((Date.now() - inizio) / 1000) + ' secondi.' + (leggero ? ' Modello leggero, meno preciso.' : '');
+    $('out').textContent = 'Risposta in ' + Math.round((Date.now() - inizio) / 1000) + ' secondi.' + (leggero ? '\nModello leggero, meno preciso. Motivo: ' + motivo : '');
     collega(dati);
     await salva(dati);
   } catch (e) {
