@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orologi</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icona-192.png">
+<meta name="theme-color" content="#111111">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,sans-serif}
@@ -210,6 +213,8 @@ async function analizza() {
   clearTimeout(timer);
   occupa(false);
 }
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
