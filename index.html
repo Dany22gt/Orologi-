@@ -22,6 +22,7 @@ button{margin-top:8px}
 #out{white-space:pre-wrap;line-height:1.4;font-size:15px}
 #prezzi a{display:inline-block;margin:8px 8px 0 0;padding:8px;border:1px solid #c9a227;border-radius:8px;color:#c9a227}
 .riga{display:flex;gap:8px}
+.riga button{font-size:14px;padding:12px 4px}
 .riga [hidden]{display:none}
 #conta{font-size:14px;text-align:center}
 #scatti{display:flex;gap:8px;justify-content:center;margin-top:6px}
@@ -50,7 +51,8 @@ button{margin-top:8px}
 <div id="scatti"></div>
 <button id="go">Scatta e analizza</button>
 <button id="riprova" hidden>Riprova analisi</button>
-<div class="riga"><button id="reset" hidden>Altro orologio</button><button id="apri">Cronologia</button></div>
+<input id="galleria" type="file" accept="image/*" multiple hidden>
+<div class="riga"><button id="sfoglia">Dalla galleria</button><button id="reset" hidden>Altro orologio</button><button id="apri">Cronologia</button></div>
 </div>
 <div id="storia" hidden><button id="chiudi">Torna alla fotocamera</button><button id="esporta">Salva copia su file</button>
 <button id="importa">Ripristina da file</button>
@@ -125,6 +127,28 @@ function azzera() {
 $('reset').onclick = azzera;
 
 $('go').onclick = scatta;
+
+$('sfoglia').onclick = () => {
+  if (!$('key').value.trim()) { $('out').textContent = 'Inserisci prima la chiave.'; return; }
+  $('galleria').click();
+};
+$('galleria').onchange = async e => {
+  const scelti = [...e.target.files];
+  e.target.value = '';
+  if (!scelti.length) return;
+  let saltate = 0;
+  for (const f of scelti.slice(0, 4)) {
+    try {
+      foto.push(await prepara(f));
+      if (foto.length > 4) foto.splice(1, 1); // tiene sempre la prima, il quadrante
+    } catch (err) { saltate++; }
+  }
+  saltate += Math.max(0, scelti.length - 4);
+  aggiorna();
+  if (saltate === scelti.length) { $('out').textContent = 'Foto non leggibile: prova con un JPG.'; return; }
+  await analizza();
+  if (saltate) $('out').textContent += '\nFoto non usate: ' + saltate + '.';
+};
 $('riprova').onclick = () => analizza();
 
 // Mostra quali foto ha l'orologio aperto e cambia il testo dei tasti
@@ -310,7 +334,7 @@ async function analizza() {
   if (!key || !foto.length) { $('out').textContent = 'Inserisci la chiave e almeno una foto.'; return; }
   try { localStorage.setItem('gkey', key); } catch (e) {}
   $('key').hidden = true;
-  const occupa = v => ['go', 'reset', 'apri', 'riprova'].forEach(id => $(id).disabled = v);
+  const occupa = v => ['go', 'reset', 'apri', 'riprova', 'sfoglia'].forEach(id => $(id).disabled = v);
   occupa(true);
   $('riprova').hidden = true;
   $('prezzi').hidden = true;
