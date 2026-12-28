@@ -64,7 +64,7 @@ try { $('key').value = localStorage.getItem('gkey') || ''; } catch (e) {}
 // Rimpicciolisce la foto per inviarla più velocemente
 async function prepara(file) {
   const img = await createImageBitmap(file);
-  const k = Math.min(1, 1100 / Math.max(img.width, img.height));
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = img.width * k; c.height = img.height * k;
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -310,25 +310,34 @@ async function analizza() {
   mostra({});
   scheda(null);
   $('out').textContent = 'Sto analizzando ' + foto.length + ' foto...';
-  const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 90000);
   try {
     const extra = precedente ? '\nDati già raccolti su questo orologio da foto non più disponibili, da precisare con le nuove:\n' + precedente : '';
     const parts = [{ text: domanda + extra }, ...foto];
-    const chiama = (modello, veloce = true) => fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modello + ':generateContent', {
-      method: 'POST',
-      signal: stop.signal,
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', ...(veloce && { thinkingConfig: { thinkingLevel: 'low' } }) } })
-    });
+    // Ogni tentativo ha il suo tempo massimo, lettura della risposta compresa
+    const chiama = async (modello, secondi) => {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), secondi * 1000);
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modello + ':generateContent', {
+          method: 'POST',
+          signal: stop.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json' } })
+        });
+        return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
+      } finally { clearTimeout(timer); }
+    };
     const inizio = Date.now();
-    let r = await chiama('gemini-flash-latest');
-    // Se il modello principale è sovraccarico, prova quello leggero
-    const leggero = r.status === 503;
-    if (leggero) r = await chiama('gemini-flash-lite-latest');
-    // Se il modello non accetta l'opzione veloce, riprova senza
-    if (r.status === 400 && /thinking/i.test(await r.clone().text())) r = await chiama(leggero ? 'gemini-flash-lite-latest' : 'gemini-flash-latest', false);
-    const j = await r.json();
+    let r, leggero = false;
+    // Modello principale; se tarda, è sovraccarico o ha finito la quota, passa a quello leggero
+    try { r = await chiama('gemini-flash-latest', 25); }
+    catch (e) { if (e.name !== 'AbortError') throw e; }
+    if (!r || r.status === 429 || r.status >= 500) {
+      leggero = true;
+      $('out').textContent = 'Il modello principale non risponde, provo quello leggero...';
+      r = await chiama('gemini-flash-lite-latest', 45);
+    }
+    const j = r.j;
     if (!r.ok) throw new Error(j.error?.message || r.status);
     const testo = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
     if (!testo) throw new Error('Nessuna risposta, riprova.');
@@ -345,7 +354,6 @@ async function analizza() {
     const v = leggi().find(x => x.id === corrente);
     if (v) { mostra(v.dati); collega(v.dati); scheda(v.id); }
   }
-  clearTimeout(timer);
   occupa(false);
 }
 
