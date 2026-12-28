@@ -47,7 +47,11 @@ button{margin-top:8px}
 <button id="reset">Nuovo orologio</button>
 <button id="apri">Cronologia</button>
 </div>
-<div id="storia" hidden><button id="chiudi">Torna alla fotocamera</button><p id="totale"></p><div id="lista"></div></div>
+<div id="storia" hidden><button id="chiudi">Torna alla fotocamera</button><button id="esporta">Salva copia su file</button>
+<button id="importa">Ripristina da file</button>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<p id="esito"></p>
+<p id="totale"></p><div id="lista"></div></div>
 <script>
 const $ = id => document.getElementById(id);
 try { $('key').value = localStorage.getItem('gkey') || ''; } catch (e) {}
@@ -212,7 +216,33 @@ function elenco() {
     return riga;
   }));
 }
-$('apri').onclick = () => { elenco(); $('storia').hidden = false; };
+$('esporta').onclick = () => {
+  const voci = leggi();
+  if (!voci.length) { $('esito').textContent = 'Non c\'è ancora niente da salvare.'; return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(voci)], { type: 'application/json' }));
+  a.download = 'orologi-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  $('esito').textContent = 'Copia di ' + voci.length + ' orologi: ' + a.download + ', nei Download.';
+};
+$('importa').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const nuove = JSON.parse(await f.text());
+    if (!Array.isArray(nuove) || !nuove.every(v => v && v.id && v.dati && String(v.mini).startsWith('data:image/'))) throw new Error();
+    // Aggiunge le voci che mancano, senza toccare quelle presenti
+    const presenti = leggi(), ids = new Set(presenti.map(v => v.id));
+    const aggiunte = nuove.filter(v => !ids.has(v.id));
+    if (!scrivi([...presenti, ...aggiunte].sort((a, b) => b.id - a.id))) { $('esito').textContent = 'Memoria piena: non ripristinato.'; return; }
+    elenco();
+    $('esito').textContent = 'Orologi ripristinati: ' + aggiunte.length + '.';
+  } catch (err) { $('esito').textContent = 'File non valido: scegli una copia salvata da questa app.'; }
+};
+$('apri').onclick = () => { $('esito').textContent = ''; elenco(); $('storia').hidden = false; };
 $('chiudi').onclick = () => { $('storia').hidden = true; };
 
 async function analizza() {
