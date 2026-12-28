@@ -19,6 +19,12 @@ button{margin-top:8px}
 #out{white-space:pre-wrap;line-height:1.4;font-size:15px}
 #prezzi a{display:inline-block;margin:8px 8px 0 0;padding:8px;border:1px solid #c9a227;border-radius:8px;color:#c9a227}
 #conta{font-size:14px;text-align:center}
+#storia{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:2}
+#storia[hidden]{display:none}
+.voce{display:flex;gap:10px;align-items:center;margin-top:12px}
+.voce img{width:64px;height:64px;object-fit:cover;border-radius:6px}
+.voce button{margin:0;text-align:left}
+.voce .via{width:auto}
 </style>
 </head>
 <body>
@@ -33,7 +39,9 @@ button{margin-top:8px}
 <div id="conta">Foto in memoria: 0</div>
 <button id="go">Scatta e analizza</button>
 <button id="reset">Nuovo orologio</button>
+<button id="apri">Cronologia</button>
 </div>
+<div id="storia" hidden><button id="chiudi">Torna alla fotocamera</button><div id="lista"></div></div>
 <script>
 const $ = id => document.getElementById(id);
 try { $('key').value = localStorage.getItem('gkey') || ''; } catch (e) {}
@@ -83,22 +91,89 @@ async function scatta() {
   analizza();
 }
 
-$('reset').onclick = () => {
-  foto = []; precedente = '';
+function azzera() {
+  foto = []; precedente = ''; corrente = null;
   $('conta').textContent = 'Foto in memoria: 0';
   $('out').textContent = '';
   $('campi').replaceChildren();
   $('prezzi').hidden = true;
-};
+}
+$('reset').onclick = azzera;
 
 $('go').onclick = scatta;
+
+function collega(dati) {
+  const q = [dati.marca, dati.modello, dati.referenza].filter(v => v && !/non determinabile/i.test(v)).join(' ');
+  $('prezzi').hidden = !q;
+  if (!q) return;
+  $('ebay').href = 'https://www.ebay.it/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=' + encodeURIComponent(q);
+  $('c24').href = 'https://www.chrono24.it/search/index.htm?query=' + encodeURIComponent(q);
+}
+
+// Cronologia salvata solo su questo telefono
+let corrente = null;
+function leggi() {
+  try { return JSON.parse(localStorage.getItem('storia')) || []; } catch (e) { return []; }
+}
+function scrivi(voci) {
+  try { localStorage.setItem('storia', JSON.stringify(voci)); return true; } catch (e) { return false; }
+}
+async function miniatura(foto1) {
+  const blob = await (await fetch('data:image/jpeg;base64,' + foto1.inline_data.data)).blob();
+  const img = await createImageBitmap(blob);
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const lato = Math.min(img.width, img.height);
+  c.getContext('2d').drawImage(img, (img.width - lato) / 2, (img.height - lato) / 2, lato, lato, 0, 0, 128, 128);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+async function salva(dati) {
+  try {
+    // Finché non tocchi "Nuovo orologio" aggiorna la stessa voce
+    corrente = corrente || Date.now();
+    const id = corrente;
+    const mini = await miniatura(foto[0]);
+    const voci = [{ id, data: new Date().toLocaleString('it-IT'), mini, dati }, ...leggi().filter(v => v.id !== id)];
+    if (!scrivi(voci)) $('out').textContent = 'Memoria piena: non salvato. Cancella qualche voce dalla cronologia.';
+  } catch (e) { $('out').textContent = 'Non sono riuscito a salvare in cronologia.'; }
+}
+function elenco() {
+  const voci = leggi();
+  if (!voci.length) { $('lista').textContent = 'Nessun orologio salvato.'; return; }
+  $('lista').replaceChildren(...voci.map(v => {
+    const riga = document.createElement('div'), img = document.createElement('img');
+    const apri = document.createElement('button'), via = document.createElement('button');
+    riga.className = 'voce';
+    img.src = v.mini; img.alt = '';
+    apri.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.data].filter(Boolean).join(' · ');
+    apri.onclick = () => {
+      if ($('go').disabled) return;
+      azzera();
+      mostra(v.dati);
+      collega(v.dati);
+      $('out').textContent = 'Salvato il ' + v.data;
+      $('storia').hidden = true;
+    };
+    via.textContent = '✕'; via.className = 'via';
+    via.onclick = () => {
+      if (!confirm('Cancellare questo orologio?')) return;
+      scrivi(leggi().filter(x => x.id !== v.id));
+      if (corrente === v.id) corrente = null;
+      elenco();
+    };
+    riga.append(img, apri, via);
+    return riga;
+  }));
+}
+$('apri').onclick = () => { elenco(); $('storia').hidden = false; };
+$('chiudi').onclick = () => { $('storia').hidden = true; };
 
 async function analizza() {
   const key = $('key').value.trim();
   if (!key || !foto.length) { $('out').textContent = 'Inserisci la chiave e almeno una foto.'; return; }
   try { localStorage.setItem('gkey', key); } catch (e) {}
   $('key').hidden = true;
-  const occupa = v => ['go', 'reset'].forEach(id => $(id).disabled = v);
+  const occupa = v => ['go', 'reset', 'apri'].forEach(id => $(id).disabled = v);
   occupa(true);
   $('prezzi').hidden = true;
   mostra({});
@@ -126,12 +201,8 @@ async function analizza() {
     precedente = testo;
     mostra(dati);
     $('out').textContent = leggero ? 'Risposta del modello leggero, meno preciso.' : '';
-    const q = [dati.marca, dati.modello, dati.referenza].filter(v => v && !/non determinabile/i.test(v)).join(' ');
-    if (q) {
-      $('ebay').href = 'https://www.ebay.it/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=' + encodeURIComponent(q);
-      $('c24').href = 'https://www.chrono24.it/search/index.htm?query=' + encodeURIComponent(q);
-      $('prezzi').hidden = false;
-    }
+    collega(dati);
+    salva(dati);
   } catch (e) {
     $('key').hidden = false;
     $('out').textContent = (e.name === 'AbortError' ? 'Troppo tempo, tocca di nuovo Scatta.' : 'Errore: ' + e.message);
