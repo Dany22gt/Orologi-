@@ -72,9 +72,14 @@ async function prepara(file) {
 }
 
 const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano con un oggetto JSON con queste chiavi, tutte di tipo testo tranne stima_min e stima_max, che sono numeri interi in euro senza separatori (null se non determinabile):
-marca, modello, referenza (la più probabile), anni (di produzione), movimento, stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (bassa, media o alta, e perché), consigli (foto o dettagli che aiuterebbero), foto (una riga per ogni foto: che lato o dettaglio si vede e quale informazione aggiunge; se non aggiunge nulla o non si legge, dillo).
+marca, modello, referenza (la più probabile), anni (di produzione), movimento, stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (Alta, Media o Bassa secondo i criteri qui sotto, poi il perché e cosa servirebbe per salire di livello), consigli (foto o dettagli che aiuterebbero), foto (una riga per ogni foto: che lato o dettaglio si vede e quale informazione aggiunge; se non aggiunge nulla o non si legge, dillo).
 Le foto mostrano lo stesso orologio da lati diversi (quadrante, cassa, fondello, movimento). Esaminale tutte con la stessa attenzione: cerca su ognuna incisioni, numeri di referenza, punzoni e calibro, e aggiorna referenza, anni e sicurezza in base all'insieme. Se le foto si contraddicono, segnalalo in sicurezza.
-Non inventare: se un dato non si legge o non è deducibile, scrivi "non determinabile". Non dichiarare l'autenticità.`;
+Non inventare: se un dato non si legge o non è deducibile, scrivi "non determinabile". Non dichiarare l'autenticità.
+Criteri per sicurezza, riferiti solo all'identificazione di modello e referenza, non all'autenticità né al prezzo:
+- Alta: la referenza si legge in una delle foto, oppure dettagli inequivocabili ben visibili indicano una sola referenza, e le foto concordano.
+- Media: il modello è chiaro ma la referenza è dedotta dallo stile e restano più varianti possibili.
+- Bassa: marca o modello sono incerti, le foto non si leggono o si contraddicono.
+Scegli il livello in base a questi criteri, senza usare Media per prudenza. Non scrivere di aver letto un numero se nelle foto non si legge.`;
 
 const nomi = { marca: 'Marca', modello: 'Modello', referenza: 'Referenza', anni: 'Anni', movimento: 'Movimento', stima: 'Stima indicativa', sicurezza: 'Sicurezza', consigli: 'Consigli', foto: 'Cosa ho letto nelle foto' };
 
