@@ -11,13 +11,15 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,sans-serif}
 video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:20;transition:opacity .12s ease-out}
+#flash.attivo{opacity:.75;transition:none}
 #alto{position:fixed;top:0;left:0;right:0;max-height:46%;overflow:auto;padding:12px;background:rgba(0,0,0,.78);transition:max-height .2s ease}
 #alto.espanso{max-height:76%}
 #barraAlto{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
 #barraAlto input{margin:0;flex:1;min-width:140px}
 .miniBtn{width:auto;margin:0;padding:10px 12px;font-size:13px;white-space:nowrap;border-color:#c9a227;color:#c9a227;background:#1a1a1a}
 #basso{position:fixed;bottom:0;left:0;right:0;padding:8px 12px 16px;background:rgba(0,0,0,.68)}
-input,button{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
+input,select,button{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
 button{margin-top:8px}
 button:disabled{opacity:.55}
 #go{background:#c9a227;color:#111;font-weight:700}
@@ -31,6 +33,9 @@ button:disabled{opacity:.55}
 .riga{display:flex;gap:8px}
 .riga button{font-size:14px;padding:12px 4px}
 .riga [hidden]{display:none}
+.filtri{display:flex;gap:8px;margin-top:8px;align-items:center}
+.filtri input{flex:1;margin:0}
+.filtri select{width:auto;max-width:46%;margin:0;font-size:14px;padding:12px 8px}
 #conta{font-size:14px;text-align:center}
 #scatti{display:flex;gap:10px;justify-content:center;margin-top:8px}
 .thumb{position:relative;width:58px;height:58px}
@@ -38,7 +43,6 @@ button:disabled{opacity:.55}
 .thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;margin:0;padding:0;border-radius:50%;font-size:12px;line-height:20px;background:#c9a227;color:#111;border:none;font-weight:700;cursor:pointer}
 #mio input{margin-top:8px}
 #totale{white-space:pre-line;color:#c9a227}
-#cerca{margin-top:8px}
 #storia{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:2}
 #storia[hidden]{display:none}
 .voce{display:flex;gap:10px;align-items:center;margin-top:12px}
@@ -53,6 +57,7 @@ button:disabled{opacity:.55}
 </head>
 <body>
 <video id="video" autoplay playsinline muted></video>
+<div id="flash"></div>
 <div id="alto">
 <div id="barraAlto">
 <input id="key" type="password" autocomplete="off" placeholder="Chiave API Gemini">
@@ -85,7 +90,15 @@ button:disabled{opacity:.55}
 <button id="esporta">Salva copia su file</button>
 <button id="importa">Ripristina da file</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
-<input id="cerca" type="search" autocomplete="off" placeholder="Cerca per marca, modello, referenza o nota...">
+<div class="filtri">
+<input id="cerca" type="search" autocomplete="off" placeholder="Cerca marca, modello, nota...">
+<select id="ordina" aria-label="Ordina cronologia">
+<option value="data_desc">Più recenti</option>
+<option value="marca_asc">Marca (A–Z)</option>
+<option value="stima_desc">Stima decrescente</option>
+<option value="prezzo_desc">Prezzo pagato decrescente</option>
+</select>
+</div>
 <p id="esito"></p>
 <p id="totale"></p>
 <div id="lista"></div>
@@ -118,6 +131,14 @@ $('espandi').onclick = () => {
   $('espandi').textContent = aperto ? 'Riduci' : 'Espandi';
   $('espandi').setAttribute('aria-expanded', String(aperto));
 };
+
+// Conferma visiva e vibrazione leggera al clic di scatto
+function feedbackScatto() {
+  try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+  const f = $('flash');
+  f.classList.add('attivo');
+  requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('attivo')));
+}
 
 // Lightbox per ingrandire le foto
 function apriZoom(src) {
@@ -180,6 +201,7 @@ async function scatta() {
   const v = $('video');
   if (!v.videoWidth) { $('out').textContent = 'La fotocamera non è pronta. Controlla il permesso e ricarica.'; return; }
   if (!$('key').value.trim()) { $('key').hidden = false; $('out').textContent = 'Inserisci prima la chiave.'; return; }
+  feedbackScatto();
   const c = document.createElement('canvas');
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext('2d').drawImage(v, 0, 0);
@@ -402,10 +424,26 @@ function totale(voci) {
   $('totale').textContent = righe.join('\n');
 }
 
+function ordinaVoci(voci, criterio) {
+  const copia = [...voci];
+  if (criterio === 'marca_asc') {
+    copia.sort((a, b) => String(a.dati?.marca || '').localeCompare(String(b.dati?.marca || ''), 'it', { sensitivity: 'base' }));
+  } else if (criterio === 'stima_desc') {
+    const media = v => { const s = valore(v.dati); return s ? (s[0] + s[1]) / 2 : -1; };
+    copia.sort((a, b) => media(b) - media(a));
+  } else if (criterio === 'prezzo_desc') {
+    copia.sort((a, b) => (Number(b.prezzo) || 0) - (Number(a.prezzo) || 0));
+  } else {
+    copia.sort((a, b) => Number(b.id) - Number(a.id));
+  }
+  return copia;
+}
+
 function elenco() {
   const tutte = leggi();
   const q = ($('cerca').value || '').trim().toLowerCase();
-  const voci = q ? tutte.filter(v => [v.dati?.marca, v.dati?.modello, v.dati?.referenza, v.nota].filter(Boolean).join(' ').toLowerCase().includes(q)) : tutte;
+  const filtrate = q ? tutte.filter(v => [v.dati?.marca, v.dati?.modello, v.dati?.referenza, v.nota].filter(Boolean).join(' ').toLowerCase().includes(q)) : tutte;
+  const voci = ordinaVoci(filtrate, $('ordina').value);
   totale(voci);
   if (!voci.length) { $('lista').textContent = q ? 'Nessun orologio corrisponde alla ricerca.' : 'Nessun orologio salvato.'; return; }
   $('lista').replaceChildren(...voci.map(v => {
@@ -443,6 +481,7 @@ function elenco() {
   }));
 }
 $('cerca').oninput = elenco;
+$('ordina').onchange = elenco;
 
 $('esporta').onclick = async () => {
   const voci = leggi();
@@ -476,7 +515,7 @@ $('file').onchange = async e => {
     $('esito').textContent = 'Orologi ripristinati: ' + aggiunte.length + ' (totale: ' + leggi().length + ').';
   } catch (err) { $('esito').textContent = 'File non valido: scegli una copia salvata da questa app.'; }
 };
-$('apri').onclick = () => { $('esito').textContent = ''; $('cerca').value = ''; elenco(); $('storia').hidden = false; };
+$('apri').onclick = () => { $('esito').textContent = ''; $('cerca').value = ''; $('ordina').value = 'data_desc'; elenco(); $('storia').hidden = false; };
 $('chiudi').onclick = () => { $('storia').hidden = true; };
 
 async function analizza() {
