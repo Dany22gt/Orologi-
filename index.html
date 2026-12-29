@@ -13,9 +13,9 @@ html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,
 video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
 #alto{position:fixed;top:0;left:0;right:0;max-height:46%;overflow:auto;padding:12px;background:rgba(0,0,0,.78);transition:max-height .2s ease}
 #alto.espanso{max-height:76%}
-#barraAlto{display:flex;gap:8px;align-items:center;margin-bottom:6px}
-#barraAlto input{margin:0;flex:1}
-#espandi{width:auto;margin:0;padding:10px 12px;font-size:13px;white-space:nowrap;border-color:#c9a227;color:#c9a227;background:#1a1a1a}
+#barraAlto{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+#barraAlto input{margin:0;flex:1;min-width:140px}
+.miniBtn{width:auto;margin:0;padding:10px 12px;font-size:13px;white-space:nowrap;border-color:#c9a227;color:#c9a227;background:#1a1a1a}
 #basso{position:fixed;bottom:0;left:0;right:0;padding:8px 12px 16px;background:rgba(0,0,0,.68)}
 input,button{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
 button{margin-top:8px}
@@ -25,21 +25,30 @@ button:disabled{opacity:.55}
 #campi dt{font-size:12px;color:#c9a227;text-transform:uppercase}
 #campi dd{margin:2px 0 8px;padding:6px 10px;border:1px solid #444;border-radius:6px;min-height:1.4em}
 #out{white-space:pre-wrap;line-height:1.4;font-size:15px;color:#f5e6b3}
-#prezzi a{display:inline-block;margin:8px 8px 0 0;padding:8px;border:1px solid #c9a227;border-radius:8px;color:#c9a227;text-decoration:none}
+#prezzi{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+#prezzi a,#copiaScheda{display:inline-block;width:auto;margin:0;padding:8px 12px;border:1px solid #c9a227;border-radius:8px;color:#c9a227;text-decoration:none;background:#1a1a1a;font-size:14px}
+#margine{margin-top:6px;font-size:14px;color:#f5e6b3}
 .riga{display:flex;gap:8px}
 .riga button{font-size:14px;padding:12px 4px}
 .riga [hidden]{display:none}
 #conta{font-size:14px;text-align:center}
-#scatti{display:flex;gap:8px;justify-content:center;margin-top:6px}
-#scatti img{width:56px;height:56px;object-fit:cover;border:1px solid #c9a227;border-radius:6px}
+#scatti{display:flex;gap:10px;justify-content:center;margin-top:8px}
+.thumb{position:relative;width:58px;height:58px}
+.thumb img{width:58px;height:58px;object-fit:cover;border:1px solid #c9a227;border-radius:6px;display:block;cursor:pointer}
+.thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;margin:0;padding:0;border-radius:50%;font-size:12px;line-height:20px;background:#c9a227;color:#111;border:none;font-weight:700;cursor:pointer}
 #mio input{margin-top:8px}
 #totale{white-space:pre-line;color:#c9a227}
+#cerca{margin-top:8px}
 #storia{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:2}
 #storia[hidden]{display:none}
 .voce{display:flex;gap:10px;align-items:center;margin-top:12px}
-.voce img{width:64px;height:64px;object-fit:cover;border-radius:6px}
+.voce img{width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer}
 .voce button{margin:0;text-align:left}
 .voce .via{width:auto}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
+#lightbox[hidden]{display:none}
+#lightbox img{max-width:100%;max-height:80vh;object-fit:contain;border:1px solid #c9a227;border-radius:8px}
+#chiudiZoom{width:auto;margin-top:12px;padding:10px 20px;background:#c9a227;color:#111;font-weight:700;border:none}
 </style>
 </head>
 <body>
@@ -47,12 +56,21 @@ button:disabled{opacity:.55}
 <div id="alto">
 <div id="barraAlto">
 <input id="key" type="password" autocomplete="off" placeholder="Chiave API Gemini">
-<button id="espandi" type="button" aria-expanded="false">Espandi</button>
+<button id="toggleKey" class="miniBtn" type="button" hidden>Chiave</button>
+<button id="espandi" class="miniBtn" type="button" aria-expanded="false">Espandi</button>
 </div>
 <div id="out">Inquadra il quadrante e tocca Analizza.</div>
 <dl id="campi"></dl>
-<div id="mio" hidden><input id="prezzo" type="number" inputmode="numeric" min="0" placeholder="Prezzo pagato (euro)"><input id="nota" autocomplete="off" placeholder="La tua nota"></div>
-<div id="prezzi" hidden><a id="ebay" target="_blank" rel="noopener">Venduti eBay</a><a id="c24" target="_blank" rel="noopener">Chrono24</a></div>
+<div id="mio" hidden>
+<input id="prezzo" type="number" inputmode="numeric" min="0" placeholder="Prezzo pagato (euro)">
+<input id="nota" autocomplete="off" placeholder="La tua nota">
+<div id="margine"></div>
+</div>
+<div id="prezzi" hidden>
+<a id="ebay" target="_blank" rel="noopener">Venduti eBay</a>
+<a id="c24" target="_blank" rel="noopener">Chrono24</a>
+<button id="copiaScheda" type="button">Copia scheda</button>
+</div>
 </div>
 <div id="basso">
 <div id="conta">Nuovo orologio: inquadra il quadrante</div>
@@ -62,20 +80,52 @@ button:disabled{opacity:.55}
 <input id="galleria" type="file" accept="image/*" multiple hidden>
 <div class="riga"><button id="sfoglia">Dalla galleria</button><button id="reset" hidden>Altro orologio</button><button id="apri">Cronologia</button></div>
 </div>
-<div id="storia" hidden><button id="chiudi">Torna alla fotocamera</button><button id="esporta">Salva copia su file</button>
+<div id="storia" hidden>
+<button id="chiudi">Torna alla fotocamera</button>
+<button id="esporta">Salva copia su file</button>
 <button id="importa">Ripristina da file</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
+<input id="cerca" type="search" autocomplete="off" placeholder="Cerca per marca, modello, referenza o nota...">
 <p id="esito"></p>
-<p id="totale"></p><div id="lista"></div></div>
+<p id="totale"></p>
+<div id="lista"></div>
+</div>
+<div id="lightbox" hidden>
+<img id="zoomImg" alt="Foto orologio">
+<button id="chiudiZoom" type="button">Chiudi</button>
+</div>
 <script>
 const $ = id => document.getElementById(id);
-try { $('key').value = localStorage.getItem('gkey') || ''; } catch (e) {}
+try {
+  $('key').value = localStorage.getItem('gkey') || '';
+  if ($('key').value.trim()) {
+    $('key').hidden = true;
+    $('toggleKey').hidden = false;
+  }
+} catch (e) {}
+
+// Mostra o nasconde il campo chiave API su richiesta
+$('toggleKey').onclick = () => {
+  const mostra = $('key').hidden;
+  $('key').hidden = !mostra;
+  $('toggleKey').textContent = mostra ? 'Nascondi chiave' : 'Chiave';
+  if (mostra) $('key').focus();
+};
 
 // Espandi / riduci pannello superiore per leggere meglio i risultati
 $('espandi').onclick = () => {
   const aperto = $('alto').classList.toggle('espanso');
   $('espandi').textContent = aperto ? 'Riduci' : 'Espandi';
   $('espandi').setAttribute('aria-expanded', String(aperto));
+};
+
+// Lightbox per ingrandire le foto
+function apriZoom(src) {
+  $('zoomImg').src = src;
+  $('lightbox').hidden = false;
+}
+$('chiudiZoom').onclick = $('lightbox').onclick = e => {
+  if (e.target === $('lightbox') || e.target === $('chiudiZoom')) $('lightbox').hidden = true;
 };
 
 // Rimpicciolisce la foto per inviarla più velocemente
@@ -129,7 +179,7 @@ function aggiungiFoto(nuova) {
 async function scatta() {
   const v = $('video');
   if (!v.videoWidth) { $('out').textContent = 'La fotocamera non è pronta. Controlla il permesso e ricarica.'; return; }
-  if (!$('key').value.trim()) { $('out').textContent = 'Inserisci prima la chiave.'; return; }
+  if (!$('key').value.trim()) { $('key').hidden = false; $('out').textContent = 'Inserisci prima la chiave.'; return; }
   const c = document.createElement('canvas');
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext('2d').drawImage(v, 0, 0);
@@ -153,7 +203,7 @@ $('reset').onclick = azzera;
 $('go').onclick = scatta;
 
 $('sfoglia').onclick = () => {
-  if (!$('key').value.trim()) { $('out').textContent = 'Inserisci prima la chiave.'; return; }
+  if (!$('key').value.trim()) { $('key').hidden = false; $('out').textContent = 'Inserisci prima la chiave.'; return; }
   $('galleria').click();
 };
 $('galleria').onchange = async e => {
@@ -174,17 +224,50 @@ $('galleria').onchange = async e => {
 };
 $('riprova').onclick = () => analizza();
 
-// Mostra quali foto ha l'orologio aperto e cambia il testo dei tasti
+// Copia negli appunti la scheda dell'orologio corrente
+$('copiaScheda').onclick = async () => {
+  if (!ultimiDati) return;
+  const righe = Object.entries(nomi).map(([k, nome]) => {
+    const val = [].concat(ultimiDati[k] ?? '—').map(x => typeof x === 'object' && x !== null ? Object.values(x).join(': ') : x).join('; ');
+    return nome + ': ' + val;
+  });
+  if ($('prezzo').value) righe.push('Prezzo pagato: ' + $('prezzo').value + ' €');
+  if ($('nota').value) righe.push('Nota: ' + $('nota').value);
+  const testo = righe.join('\n');
+  try {
+    await navigator.clipboard.writeText(testo);
+    $('out').textContent = 'Scheda copiata negli appunti.';
+  } catch (e) {
+    $('out').textContent = 'Copia non riuscita dal browser.';
+  }
+};
+
+// Mostra quali foto ha l'orologio aperto, con zoom e rimozione singola
 function aggiorna() {
   const stesso = foto.length > 0 || corrente !== null;
   $('go').textContent = stesso ? 'Aggiungi foto a questo orologio' : 'Scatta e analizza';
   $('reset').hidden = !stesso;
   $('conta').textContent = stesso ? 'Foto di questo orologio: ' + foto.length + (foto.length === 4 ? ' (la prossima sostituisce la seconda)' : '') : 'Nuovo orologio: inquadra il quadrante';
-  $('scatti').replaceChildren(...foto.map(f => {
+  $('scatti').replaceChildren(...foto.map((f, i) => {
+    const box = document.createElement('div');
+    box.className = 'thumb';
     const img = document.createElement('img');
-    img.src = 'data:image/jpeg;base64,' + f.inline_data.data;
-    img.alt = '';
-    return img;
+    const src = 'data:image/jpeg;base64,' + f.inline_data.data;
+    img.src = src;
+    img.alt = 'Foto ' + (i + 1);
+    img.onclick = () => apriZoom(src);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = '✕';
+    del.title = 'Rimuovi foto';
+    del.onclick = e => {
+      e.stopPropagation();
+      if ($('go').disabled) return;
+      foto.splice(i, 1);
+      aggiorna();
+    };
+    box.append(img, del);
+    return box;
   }));
 }
 
@@ -239,28 +322,14 @@ async function salva(dati) {
     const prima = leggi().find(v => v.id === id) || {};
     // Le voci senza foto salvate tengono la miniatura originale
     const senza = prima.id && !prima.conFoto;
-    const mini = senza ? prima.mini : await miniatura(scatti[0]);
+    const mini = senza ? prima.mini : (scatti[0] ? await miniatura(scatti[0]) : prima.mini);
     let conFoto = false;
-    if (!senza) try { await scriviFoto(id, scatti); conFoto = true; } catch (e) {}
+    if (!senza && scatti.length) try { await scriviFoto(id, scatti); conFoto = true; } catch (e) {}
     const voci = [{ ...prima, id, data: new Date().toLocaleString('it-IT'), mini, dati, conFoto }, ...leggi().filter(v => v.id !== id)];
     if (!scrivi(voci)) $('out').textContent = 'Memoria piena: non salvato. Cancella qualche voce dalla cronologia.';
     else scheda(id);
   } catch (e) { $('out').textContent = 'Non sono riuscito a salvare in cronologia.'; }
 }
-// Prezzo pagato e nota della voce a schermo
-let aperta = null;
-function scheda(id) {
-  const v = leggi().find(x => x.id === id);
-  aperta = v ? id : null;
-  $('mio').hidden = !v;
-  $('prezzo').value = v?.prezzo ?? '';
-  $('nota').value = v?.nota ?? '';
-}
-function annota() {
-  const ok = scrivi(leggi().map(v => v.id === aperta ? { ...v, prezzo: $('prezzo').value, nota: $('nota').value } : v));
-  if (!ok) $('out').textContent = 'Memoria piena: nota non salvata.';
-}
-$('prezzo').oninput = $('nota').oninput = annota;
 
 // Converte anche stringhe formattate (es. "1.200 €") in numero intero positivo
 function numEuro(x) {
@@ -285,25 +354,66 @@ function valore(d) {
   if (min > max) [min, max] = [max, min];
   return [min, max];
 }
+
+function testoMargine(dati, prezzo) {
+  const p = Number(prezzo);
+  const st = valore(dati);
+  if (!(p > 0) || !st) return '';
+  const diffMin = st[0] - p, diffMax = st[1] - p;
+  const fmt = n => (n >= 0 ? '+' : '') + n.toLocaleString('it-IT') + ' €';
+  return 'Differenza indicativa vs stima: ' + fmt(diffMin) + ' / ' + fmt(diffMax);
+}
+
+// Prezzo pagato e nota della voce a schermo
+let aperta = null;
+function scheda(id) {
+  const v = leggi().find(x => x.id === id);
+  aperta = v ? id : null;
+  $('mio').hidden = !v;
+  $('prezzo').value = v?.prezzo ?? '';
+  $('nota').value = v?.nota ?? '';
+  $('margine').textContent = v ? testoMargine(v.dati, v.prezzo) : '';
+}
+function annota() {
+  const ok = scrivi(leggi().map(v => v.id === aperta ? { ...v, prezzo: $('prezzo').value, nota: $('nota').value } : v));
+  if (!ok) $('out').textContent = 'Memoria piena: nota non salvata.';
+  else {
+    const v = leggi().find(x => x.id === aperta);
+    $('margine').textContent = v ? testoMargine(v.dati, v.prezzo) : '';
+  }
+}
+$('prezzo').oninput = $('nota').oninput = annota;
+
 function totale(voci) {
   const euro = n => n.toLocaleString('it-IT') + ' €';
+  const fmt = n => (n >= 0 ? '+' : '') + n.toLocaleString('it-IT') + ' €';
   const stime = voci.map(v => valore(v.dati)).filter(Boolean);
   const pagati = voci.map(v => Number(v.prezzo)).filter(n => n > 0);
   const somma = a => a.reduce((t, n) => t + n, 0);
   const righe = [];
   if (stime.length) righe.push('Valore stimato: ' + euro(somma(stime.map(x => x[0]))) + ' - ' + euro(somma(stime.map(x => x[1]))) + ' (' + stime.length + ' di ' + voci.length + ' orologi)');
   if (pagati.length) righe.push('Pagato: ' + euro(somma(pagati)) + ' (' + pagati.length + ' di ' + voci.length + ')');
+  const coppie = voci.map(v => ({ p: Number(v.prezzo), s: valore(v.dati) })).filter(x => x.p > 0 && x.s);
+  if (coppie.length) {
+    const dMin = somma(coppie.map(x => x.s[0] - x.p));
+    const dMax = somma(coppie.map(x => x.s[1] - x.p));
+    righe.push('Differenza su orologi con prezzo e stima (' + coppie.length + '): ' + fmt(dMin) + ' / ' + fmt(dMax));
+  }
   $('totale').textContent = righe.join('\n');
 }
+
 function elenco() {
-  const voci = leggi();
+  const tutte = leggi();
+  const q = ($('cerca').value || '').trim().toLowerCase();
+  const voci = q ? tutte.filter(v => [v.dati?.marca, v.dati?.modello, v.dati?.referenza, v.nota].filter(Boolean).join(' ').toLowerCase().includes(q)) : tutte;
   totale(voci);
-  if (!voci.length) { $('lista').textContent = 'Nessun orologio salvato.'; return; }
+  if (!voci.length) { $('lista').textContent = q ? 'Nessun orologio corrisponde alla ricerca.' : 'Nessun orologio salvato.'; return; }
   $('lista').replaceChildren(...voci.map(v => {
     const riga = document.createElement('div'), img = document.createElement('img');
     const apri = document.createElement('button'), via = document.createElement('button');
     riga.className = 'voce';
     img.src = v.mini; img.alt = '';
+    img.onclick = () => apriZoom(v.mini);
     apri.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.prezzo && 'pagato ' + v.prezzo + ' €', v.nota, v.data].filter(Boolean).join(' · ');
     apri.onclick = async () => {
       if ($('go').disabled) return;
@@ -332,6 +442,8 @@ function elenco() {
     return riga;
   }));
 }
+$('cerca').oninput = elenco;
+
 $('esporta').onclick = async () => {
   const voci = leggi();
   if (!voci.length) { $('esito').textContent = 'Non c\'è ancora niente da salvare.'; return; }
@@ -364,7 +476,7 @@ $('file').onchange = async e => {
     $('esito').textContent = 'Orologi ripristinati: ' + aggiunte.length + ' (totale: ' + leggi().length + ').';
   } catch (err) { $('esito').textContent = 'File non valido: scegli una copia salvata da questa app.'; }
 };
-$('apri').onclick = () => { $('esito').textContent = ''; elenco(); $('storia').hidden = false; };
+$('apri').onclick = () => { $('esito').textContent = ''; $('cerca').value = ''; elenco(); $('storia').hidden = false; };
 $('chiudi').onclick = () => { $('storia').hidden = true; };
 
 async function analizza() {
@@ -372,6 +484,8 @@ async function analizza() {
   if (!key || !foto.length) { $('out').textContent = 'Inserisci la chiave e almeno una foto.'; return; }
   try { localStorage.setItem('gkey', key); } catch (e) {}
   $('key').hidden = true;
+  $('toggleKey').hidden = false;
+  $('toggleKey').textContent = 'Chiave';
   const occupa = v => ['go', 'reset', 'apri', 'riprova', 'sfoglia'].forEach(id => $(id).disabled = v);
   occupa(true);
   $('riprova').hidden = true;
@@ -426,7 +540,6 @@ async function analizza() {
     collega(dati);
     await salva(dati);
   } catch (e) {
-    $('key').hidden = false;
     $('out').textContent = (e.name === 'AbortError' ? 'Troppo tempo, tocca Riprova analisi.' : 'Errore: ' + e.message);
     $('riprova').hidden = false;
     const v = leggi().find(x => x.id === corrente);
