@@ -39,6 +39,8 @@ button:disabled{opacity:.55}
 .filtri{display:flex;gap:8px;margin-top:8px;align-items:center}
 .filtri input{flex:1;margin:0}
 .filtri select{width:auto;max-width:46%;margin:0;font-size:14px;padding:12px 8px}
+#barraConfronto{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:8px;padding:8px 10px;border:1px solid #333;border-radius:8px;background:#181818;font-size:13px}
+#apriConfronto{width:auto;margin:0;padding:8px 12px;font-size:13px;background:#c9a227;color:#111;font-weight:700;border:none}
 #conta{font-size:14px;text-align:center;line-height:1.35}
 #scatti{display:flex;gap:10px;justify-content:center;margin-top:8px;flex-wrap:wrap}
 .thumb{position:relative;width:58px}
@@ -47,9 +49,10 @@ button:disabled{opacity:.55}
 .thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;margin:0;padding:0;border-radius:50%;font-size:12px;line-height:20px;background:#c9a227;color:#111;border:none;font-weight:700;cursor:pointer}
 #mio input{margin-top:8px}
 #totale{white-space:pre-line;color:#c9a227}
-#storia{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:2}
-#storia[hidden]{display:none}
-.voce{display:flex;gap:10px;align-items:center;margin-top:12px}
+#storia,#confrontoModal{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:8}
+#storia[hidden],#confrontoModal[hidden]{display:none}
+.voce{display:flex;gap:8px;align-items:center;margin-top:12px}
+.voce .selConfronto{width:22px;height:22px;margin:0;flex-shrink:0;accent-color:#c9a227;cursor:pointer}
 .voce img{width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer;flex-shrink:0}
 .voce button{margin:0;text-align:left;display:flex;align-items:center;gap:8px}
 .voce .testo{flex:1;min-width:0}
@@ -59,6 +62,10 @@ button:disabled{opacity:.55}
 .badge.media{background:#f1c40f}
 .badge.bassa{background:#e74c3c}
 .badge.nd{background:#777}
+.tabConfronto{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.tabConfronto th,.tabConfronto td{border:1px solid #333;padding:8px;text-align:left;vertical-align:top}
+.tabConfronto th{color:#c9a227;background:#191919;width:28%}
+.tabConfronto td img{width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid #c9a227;display:block}
 #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
 #lightbox[hidden]{display:none}
 #lightbox img{max-width:100%;max-height:80vh;object-fit:contain;border:1px solid #c9a227;border-radius:8px}
@@ -119,9 +126,17 @@ button:disabled{opacity:.55}
 <option value="prezzo_desc">Prezzo pagato decrescente</option>
 </select>
 </div>
+<div id="barraConfronto">
+<span id="statoConfronto">Seleziona 2 orologi per confrontarli</span>
+<button id="apriConfronto" type="button" disabled>Confronta (0/2)</button>
+</div>
 <p id="esito"></p>
 <p id="totale"></p>
 <div id="lista"></div>
+</div>
+<div id="confrontoModal" hidden>
+<button id="chiudiConfronto" type="button">Torna alla cronologia</button>
+<div id="contenutoConfronto"></div>
 </div>
 <div id="lightbox" hidden>
 <img id="zoomImg" alt="Foto orologio">
@@ -129,6 +144,11 @@ button:disabled{opacity:.55}
 </div>
 <script>
 const $ = id => document.getElementById(id);
+let corrente = null;
+let aperta = null;
+let selezionatiConfronto = [];
+let foto = [], precedente = '', ultimiDati = null, avvisiQualita = [];
+
 try {
   $('key').value = localStorage.getItem('gkey') || '';
   if ($('key').value.trim()) {
@@ -137,7 +157,6 @@ try {
   }
 } catch (e) {}
 
-// Mostra o nasconde il campo chiave API su richiesta
 $('toggleKey').onclick = () => {
   const mostra = $('key').hidden;
   $('key').hidden = !mostra;
@@ -145,14 +164,12 @@ $('toggleKey').onclick = () => {
   if (mostra) $('key').focus();
 };
 
-// Espandi / riduci pannello superiore per leggere meglio i risultati
 $('espandi').onclick = () => {
   const aperto = $('alto').classList.toggle('espanso');
   $('espandi').textContent = aperto ? 'Riduci' : 'Espandi';
   $('espandi').setAttribute('aria-expanded', String(aperto));
 };
 
-// Conferma visiva e vibrazione leggera al clic di scatto
 function feedbackScatto() {
   try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
   const f = $('flash');
@@ -160,7 +177,6 @@ function feedbackScatto() {
   requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('attivo')));
 }
 
-// Lightbox per ingrandire le foto
 function apriZoom(src) {
   $('zoomImg').src = src;
   $('lightbox').hidden = false;
@@ -169,7 +185,6 @@ $('chiudiZoom').onclick = $('lightbox').onclick = e => {
   if (e.target === $('lightbox') || e.target === $('chiudiZoom')) $('lightbox').hidden = true;
 };
 
-// Controllo qualità ottica locale (nitidezza/contrasto e luminosità) prima dell'invio
 function valutaQualitaCanvas(ctx, w, h) {
   const campiona = Math.min(w, h, 320);
   const scale = campiona / Math.max(w, h);
@@ -188,7 +203,6 @@ function valutaQualitaCanvas(ctx, w, h) {
     sumLum += y;
   }
   const mediaLum = sumLum / lum.length;
-  // Gradiente orizzontale e verticale per stimare la nitidezza
   let gradSum = 0, count = 0;
   for (let y = 0; y < ch - 1; y++) {
     for (let x = 0; x < cw - 1; x++) {
@@ -207,7 +221,6 @@ function valutaQualitaCanvas(ctx, w, h) {
   return { nitidezza, mediaLum, avvisi };
 }
 
-// Rimpicciolisce la foto per inviarla più velocemente e restituisce anche l'avviso di qualità
 async function prepara(file) {
   const img = await createImageBitmap(file);
   const k = Math.min(1, 1600 / Math.max(img.width, img.height));
@@ -246,7 +259,6 @@ const nomi = {
   foto: 'Cosa ho letto nelle foto'
 };
 
-// Etichette guida per i 4 scatti consigliati
 const guidaFoto = ['Quadrante', 'Fondello', 'Profilo', 'Movimento'];
 
 function livelloSicurezza(testo) {
@@ -268,15 +280,12 @@ function mostra(dati) {
   }));
 }
 
-let foto = [], precedente = '', ultimiDati = null, avvisiQualita = [];
-
 navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } } })
   .then(flusso => { $('video').srcObject = flusso; })
   .catch(e => { $('out').textContent = 'Fotocamera non disponibile (' + e.name + '). Consenti l\'accesso e ricarica la pagina.'; });
 
 function aggiungiFoto(item) {
   if (foto.length >= 4) {
-    // Prima di espellere la seconda foto, conserva i dati già emersi come contesto
     if (ultimiDati) precedente = JSON.stringify(ultimiDati);
     foto.splice(1, 1);
   }
@@ -335,7 +344,6 @@ $('galleria').onchange = async e => {
 };
 $('riprova').onclick = () => analizza();
 
-// Copia negli appunti la scheda dell'orologio corrente
 $('copiaScheda').onclick = async () => {
   if (!ultimiDati) return;
   const righe = Object.entries(nomi).map(([k, nome]) => {
@@ -354,7 +362,6 @@ $('copiaScheda').onclick = async () => {
   }
 };
 
-// Mostra quali foto ha l'orologio aperto, con promemoria su quale scatto manca
 function aggiorna() {
   const stesso = foto.length > 0 || corrente !== null;
   $('go').textContent = stesso ? 'Aggiungi foto a questo orologio' : 'Scatta e analizza';
@@ -393,7 +400,6 @@ function aggiorna() {
   }));
 }
 
-// Le foto intere stanno in IndexedDB, che ha molto più spazio di localStorage
 function archivio(modo, azione) {
   return new Promise((ok, no) => {
     const r = indexedDB.open('orologi', 1);
@@ -418,8 +424,6 @@ function collega(dati) {
   $('c24').href = 'https://www.chrono24.it/search/index.htm?query=' + encodeURIComponent(q);
 }
 
-// Cronologia salvata solo su questo telefono
-let corrente = null;
 function leggi() {
   try { return JSON.parse(localStorage.getItem('storia')) || []; } catch (e) { return []; }
 }
@@ -437,12 +441,10 @@ async function miniatura(foto1) {
 }
 async function salva(dati) {
   try {
-    // Finché non tocchi "Altro orologio" aggiorna la stessa voce
     corrente = corrente || Date.now();
     const id = corrente;
     const scatti = [...foto];
     const prima = leggi().find(v => v.id === id) || {};
-    // Le voci senza foto salvate tengono la miniatura originale
     const senza = prima.id && !prima.conFoto;
     const mini = senza ? prima.mini : (scatti[0] ? await miniatura(scatti[0]) : prima.mini);
     let conFoto = false;
@@ -453,7 +455,6 @@ async function salva(dati) {
   } catch (e) { $('out').textContent = 'Non sono riuscito a salvare in cronologia.'; }
 }
 
-// Converte anche stringhe formattate (es. "1.200 €") in numero intero positivo
 function numEuro(x) {
   if (typeof x === 'number') return Number.isFinite(x) && x > 0 ? Math.round(x) : 0;
   if (typeof x === 'string') {
@@ -464,7 +465,6 @@ function numEuro(x) {
   return 0;
 }
 
-// Fattore indicativo legato a condizione/corredo selezionato
 function fattoreCorredo(codice) {
   if (codice === 'solo_cassa') return 0.82;
   if (codice === 'corredo_coevo') return 1.0;
@@ -476,7 +476,6 @@ function valore(d, codiceCorredo) {
   if (!d || typeof d !== 'object') return null;
   let min = numEuro(d.stima_min), max = numEuro(d.stima_max);
   if (!(min > 0 && max > 0)) {
-    // Voci vecchie: ricava i numeri dal testo della stima
     const n = (String(d.stima || '').match(/\d{1,3}(?:[.\s]\d{3})+|\d+/g) || []).map(x => Number(x.replace(/\D/g, '')));
     if (!n.length) return null;
     min = n[0]; max = n[1] || n[0];
@@ -496,8 +495,6 @@ function testoMargine(dati, prezzo, codiceCorredo) {
   return 'Differenza indicativa vs stima' + suffisso + ': ' + fmt(diffMin) + ' / ' + fmt(diffMax);
 }
 
-// Prezzo pagato, condizione/corredo e nota della voce a schermo
-let aperta = null;
 function scheda(id) {
   const v = leggi().find(x => x.id === id);
   aperta = v ? id : null;
@@ -551,8 +548,51 @@ function ordinaVoci(voci, criterio) {
   return copia;
 }
 
+function aggiornaBarraConfronto() {
+  const presenti = new Set(leggi().map(v => v.id));
+  selezionatiConfronto = selezionatiConfronto.filter(id => presenti.has(id));
+  $('apriConfronto').textContent = 'Confronta (' + selezionatiConfronto.length + '/2)';
+  $('apriConfronto').disabled = selezionatiConfronto.length !== 2;
+  if (selezionatiConfronto.length === 0) {
+    $('statoConfronto').textContent = 'Seleziona 2 orologi per confrontarli';
+  } else if (selezionatiConfronto.length === 1) {
+    $('statoConfronto').textContent = 'Seleziona un secondo orologio';
+  } else {
+    $('statoConfronto').textContent = '2 orologi pronti per il confronto';
+  }
+}
+
+function apriConfrontoModal() {
+  if (selezionatiConfronto.length !== 2) return;
+  const tutte = leggi();
+  const [v1, v2] = selezionatiConfronto.map(id => tutte.find(x => x.id === id)).filter(Boolean);
+  if (!v1 || !v2) return;
+  const formatStima = v => {
+    const s = valore(v.dati, v.corredo);
+    if (!s) return v.dati?.stima || '—';
+    return s[0].toLocaleString('it-IT') + ' - ' + s[1].toLocaleString('it-IT') + ' €';
+  };
+  const righe = [
+    ['Foto', `<img src="${v1.mini}" alt="">`, `<img src="${v2.mini}" alt="">`],
+    ['Marca', v1.dati?.marca || '—', v2.dati?.marca || '—'],
+    ['Modello', v1.dati?.modello || '—', v2.dati?.modello || '—'],
+    ['Referenza', v1.dati?.referenza || '—', v2.dati?.referenza || '—'],
+    ['Anni', v1.dati?.anni || '—', v2.dati?.anni || '—'],
+    ['Movimento', v1.dati?.movimento || '—', v2.dati?.movimento || '—'],
+    ['Corredo', v1.corredo || 'standard', v2.corredo || 'standard'],
+    ['Pagato', v1.prezzo ? Number(v1.prezzo).toLocaleString('it-IT') + ' €' : '—', v2.prezzo ? Number(v2.prezzo).toLocaleString('it-IT') + ' €' : '—'],
+    ['Stima adattata', formatStima(v1), formatStima(v2)],
+    ['Note', v1.nota || '—', v2.nota || '—']
+  ];
+  $('contenutoConfronto').innerHTML = `<h3 style="color:#c9a227;margin:12px 0 4px">Confronto affiancato</h3><table class="tabConfronto">${righe.map(([k, a, b]) => `<tr><th>${k}</th><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`;
+  $('confrontoModal').hidden = false;
+}
+$('apriConfronto').onclick = apriConfrontoModal;
+$('chiudiConfronto').onclick = () => { $('confrontoModal').hidden = true; };
+
 function elenco() {
   const tutte = leggi();
+  aggiornaBarraConfronto();
   const q = ($('cerca').value || '').trim().toLowerCase();
   const filtrate = q ? tutte.filter(v => [v.dati?.marca, v.dati?.modello, v.dati?.referenza, v.dati?.varianti_e_coevita, v.nota].filter(Boolean).join(' ').toLowerCase().includes(q)) : tutte;
   const voci = ordinaVoci(filtrate, $('ordina').value);
@@ -560,10 +600,24 @@ function elenco() {
   if (!voci.length) { $('lista').textContent = q ? 'Nessun orologio corrisponde alla ricerca.' : 'Nessun orologio salvato.'; return; }
   $('lista').replaceChildren(...voci.map(v => {
     const riga = document.createElement('div'), img = document.createElement('img');
+    const chk = document.createElement('input');
     const apri = document.createElement('button'), via = document.createElement('button');
     const pallino = document.createElement('span'), testo = document.createElement('span');
     const sic = livelloSicurezza(v.dati?.sicurezza);
     riga.className = 'voce';
+    chk.type = 'checkbox';
+    chk.className = 'selConfronto';
+    chk.title = 'Seleziona per confronto';
+    chk.checked = selezionatiConfronto.includes(v.id);
+    chk.onchange = () => {
+      if (chk.checked) {
+        if (selezionatiConfronto.length >= 2) selezionatiConfronto.shift();
+        selezionatiConfronto.push(v.id);
+      } else {
+        selezionatiConfronto = selezionatiConfronto.filter(id => id !== v.id);
+      }
+      elenco();
+    };
     img.src = v.mini; img.alt = '';
     img.onclick = () => apriZoom(v.mini);
     pallino.className = 'badge ' + sic.cls;
@@ -587,15 +641,17 @@ function elenco() {
       $('out').textContent = 'Salvato il ' + v.data;
       $('storia').hidden = true;
     };
+    via.type = 'button';
     via.textContent = '✕'; via.className = 'via';
     via.onclick = () => {
       if (!confirm('Cancellare questo orologio?')) return;
       scrivi(leggi().filter(x => x.id !== v.id));
       togliFoto(v.id);
+      selezionatiConfronto = selezionatiConfronto.filter(id => id !== v.id);
       if (corrente === v.id) azzera();
       elenco();
     };
-    riga.append(img, apri, via);
+    riga.append(chk, img, apri, via);
     return riga;
   }));
 }
@@ -621,7 +677,6 @@ $('file').onchange = async e => {
     const nuove = JSON.parse(await f.text());
     const valida = v => v && (typeof v.id === 'number' || typeof v.id === 'string') && v.dati && typeof v.dati === 'object' && !Array.isArray(v.dati) && String(v.mini || '').startsWith('data:image/');
     if (!Array.isArray(nuove) || !nuove.every(valida)) throw new Error();
-    // Aggiunge le voci che mancano, senza toccare quelle presenti
     const presenti = leggi(), ids = new Set(presenti.map(v => v.id));
     const aggiunte = [];
     for (const { foto: scatti, ...v } of nuove.filter(v => !ids.has(v.id))) {
@@ -647,7 +702,6 @@ async function analizza() {
   const occupa = v => ['go', 'reset', 'apri', 'riprova', 'sfoglia'].forEach(id => $(id).disabled = v);
   occupa(true);
   $('riprova').hidden = true;
-  // Mantiene visibili eventuali dati precedenti mentre arriva la nuova analisi
   if (!ultimiDati) {
     $('prezzi').hidden = true;
     mostra({});
@@ -657,9 +711,7 @@ async function analizza() {
   $('out').textContent = (ultimiDati ? 'Aggiorno analisi con ' : 'Sto analizzando ') + foto.length + ' foto...' + notaQualita;
   try {
     const extra = precedente ? '\nDati già raccolti su questo orologio da foto non più disponibili, da precisare con le nuove:\n' + precedente : '';
-    // Ogni foto ha la sua etichetta, così il modello le considera una per una
     const parts = [{ text: domanda + extra }, ...foto.flatMap((f, i) => [{ text: 'Foto ' + (i + 1) + ' di ' + foto.length + ' (' + (guidaFoto[i] || 'Dettaglio') + '):' }, f])];
-    // Ogni tentativo ha il suo tempo massimo, lettura della risposta compresa
     const chiama = async (modello, secondi) => {
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), secondi * 1000);
@@ -675,7 +727,6 @@ async function analizza() {
     };
     const inizio = Date.now();
     let r, leggero = false, motivo = '';
-    // Modello principale; se tarda, è sovraccarico o ha finito la quota, passa a quello leggero
     try { r = await chiama('gemini-flash-latest', 25); }
     catch (e) { if (e.name !== 'AbortError') throw e; }
     if (!r || r.status === 429 || r.status >= 500) {
@@ -707,7 +758,6 @@ async function analizza() {
   occupa(false);
 }
 
-// Notifica e attivazione rapida quando una nuova versione del Service Worker è pronta
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(reg => {
     const offriAggiornamento = sw => {
