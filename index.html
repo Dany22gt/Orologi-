@@ -11,15 +11,27 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,sans-serif}
 video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#mirino{position:fixed;inset:0;pointer-events:none;z-index:5;display:flex;align-items:center;justify-content:center}
+#mirino.nascosto{display:none}
+#riquadroGuida{width:58vw;max-width:250px;height:58vw;max-height:250px;border:1.5px solid rgba(201,162,39,.72);border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.22);position:relative}
+#riquadroGuida::before,#riquadroGuida::after{content:"";position:absolute;width:16px;height:16px;border-color:#f5e6b3;border-style:solid}
+#riquadroGuida::before{top:-2px;left:-2px;border-width:3px 0 0 3px;border-radius:6px 0 0 0}
+#riquadroGuida::after{bottom:-2px;right:-2px;border-width:0 3px 3px 0;border-radius:0 0 6px 0}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:20;transition:opacity .12s ease-out}
 #flash.attivo{opacity:.75;transition:none}
-#alto{position:fixed;top:0;left:0;right:0;max-height:46%;overflow:auto;padding:12px;background:rgba(0,0,0,.82);transition:max-height .2s ease}
+#alto{position:fixed;top:0;left:0;right:0;max-height:46%;overflow:auto;padding:12px;background:rgba(0,0,0,.82);transition:max-height .2s ease;z-index:6}
 #alto.espanso{max-height:82%}
 #barraAlto{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
 #barraAlto input{margin:0;flex:1;min-width:140px}
 .miniBtn{width:auto;margin:0;padding:10px 12px;font-size:13px;white-space:nowrap;border-color:#c9a227;color:#c9a227;background:#1a1a1a}
 #aggiornaSw{border-color:#2ecc71;color:#2ecc71}
-#basso{position:fixed;bottom:0;left:0;right:0;padding:8px 12px 16px;background:rgba(0,0,0,.75)}
+#basso{position:fixed;bottom:0;left:0;right:0;padding:8px 12px 16px;background:rgba(0,0,0,.78);z-index:6}
+#barraOttica{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;background:rgba(20,20,20,.86);padding:6px 8px;border-radius:8px;border:1px solid #333}
+#barraOttica[hidden]{display:none}
+#barraOttica label{font-size:12px;color:#f5e6b3;display:flex;align-items:center;gap:6px;flex:1;min-width:140px}
+#zoomSlider{width:auto;flex:1;padding:0;accent-color:#c9a227;background:transparent;border:none}
+#barraOttica .optBtn{width:auto;margin:0;padding:6px 10px;font-size:12px;border-radius:6px;border:1px solid #555;background:#222;color:#eee}
+#barraOttica .optBtn.attivo{border-color:#c9a227;color:#c9a227;background:#2a2310}
 input,select,button,textarea{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
 button{margin-top:8px}
 button:disabled{opacity:.55}
@@ -50,6 +62,8 @@ button:disabled{opacity:.55}
 .filtri{display:flex;gap:8px;margin-top:8px;align-items:center}
 .filtri input{flex:1;margin:0}
 .filtri select{width:auto;max-width:46%;margin:0;font-size:14px;padding:12px 8px}
+#barraConfronto{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:8px;padding:8px 10px;border:1px solid #333;border-radius:8px;background:#181818;font-size:13px}
+#apriConfronto{width:auto;margin:0;padding:8px 12px;font-size:13px;background:#c9a227;color:#111;font-weight:700;border:none}
 #conta{font-size:14px;text-align:center;line-height:1.35}
 #scatti{display:flex;gap:10px;justify-content:center;margin-top:8px;flex-wrap:wrap}
 .thumb{position:relative;width:58px}
@@ -58,9 +72,10 @@ button:disabled{opacity:.55}
 .thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;margin:0;padding:0;border-radius:50%;font-size:12px;line-height:20px;background:#c9a227;color:#111;border:none;font-weight:700;cursor:pointer}
 #mio input,#mio select,#mio textarea{margin-top:8px}
 #totale{white-space:pre-line;color:#c9a227}
-#storia{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:2}
-#storia[hidden]{display:none}
-.voce{display:flex;gap:10px;align-items:center;margin-top:12px}
+#storia,#confrontoModal{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:8}
+#storia[hidden],#confrontoModal[hidden]{display:none}
+.voce{display:flex;gap:8px;align-items:center;margin-top:12px}
+.voce .selConfronto{width:22px;height:22px;margin:0;flex-shrink:0;accent-color:#c9a227;cursor:pointer}
 .voce img{width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer;flex-shrink:0}
 .voce button{margin:0;text-align:left;display:flex;align-items:center;gap:8px}
 .voce .testo{flex:1;min-width:0}
@@ -70,7 +85,11 @@ button:disabled{opacity:.55}
 .badge.media{background:#f1c40f}
 .badge.bassa{background:#e74c3c}
 .badge.nd{background:#777}
-#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
+.tabConfronto{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.tabConfronto th,.tabConfronto td{border:1px solid #333;padding:8px;text-align:left;vertical-align:top}
+.tabConfronto th{color:#c9a227;background:#191919;width:28%}
+.tabConfronto td img{width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid #c9a227;display:block}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:12;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
 #lightbox[hidden]{display:none}
 #lightbox img{max-width:100%;max-height:80vh;object-fit:contain;border:1px solid #c9a227;border-radius:8px}
 #chiudiZoom{width:auto;margin-top:12px;padding:10px 20px;background:#c9a227;color:#111;font-weight:700;border:none}
@@ -78,6 +97,7 @@ button:disabled{opacity:.55}
 </head>
 <body>
 <video id="video" autoplay playsinline muted></video>
+<div id="mirino"><div id="riquadroGuida"></div></div>
 <div id="flash"></div>
 <div id="alto">
 <div id="barraAlto">
@@ -124,6 +144,12 @@ button:disabled{opacity:.55}
 </div>
 
 <div id="basso">
+<div id="barraOttica">
+<label id="zoomWrap" hidden>Zoom <span id="zoomVal">1.0×</span><input id="zoomSlider" type="range" step="0.1"></label>
+<button id="btnTorcia" class="optBtn" type="button" hidden>Torcia</button>
+<button id="btnFuoco" class="optBtn" type="button" hidden>Messa a fuoco</button>
+<button id="btnMirino" class="optBtn attivo" type="button">Mirino</button>
+</div>
 <div id="conta">Foto 1: inquadra il quadrante</div>
 <div id="scatti"></div>
 <button id="go">Scatta e analizza</button>
@@ -146,9 +172,18 @@ button:disabled{opacity:.55}
 <option value="prezzo_desc">Prezzo pagato decrescente</option>
 </select>
 </div>
+<div id="barraConfronto">
+<span id="statoConfronto">Seleziona 2 orologi per confrontarli</span>
+<button id="apriConfronto" type="button" disabled>Confronta (0/2)</button>
+</div>
 <p id="esito"></p>
 <p id="totale"></p>
 <div id="lista"></div>
+</div>
+
+<div id="confrontoModal" hidden>
+<button id="chiudiConfronto" type="button">Torna alla cronologia</button>
+<div id="contenutoConfronto"></div>
 </div>
 
 <div id="lightbox" hidden>
@@ -161,6 +196,9 @@ const $ = id => document.getElementById(id);
 const $$ = sel => document.querySelectorAll(sel);
 let corrente = null;
 let aperta = null;
+let tracciaVideo = null;
+let torciaAttiva = false;
+let selezionatiConfronto = [];
 
 try {
   $('key').value = localStorage.getItem('gkey') || '';
@@ -185,6 +223,91 @@ $('espandi').onclick = () => {
   $('espandi').setAttribute('aria-expanded', String(aperto));
 };
 
+$('btnMirino').onclick = () => {
+  const nascosto = $('mirino').classList.toggle('nascosto');
+  $('btnMirino').classList.toggle('attivo', !nascosto);
+};
+
+async function configuraControlliOttici(traccia) {
+  tracciaVideo = traccia;
+  torciaAttiva = false;
+  $('zoomWrap').hidden = true;
+  $('btnTorcia').hidden = true;
+  $('btnTorcia').classList.remove('attivo');
+  $('btnFuoco').hidden = true;
+  if (!traccia || typeof traccia.getCapabilities !== 'function') return;
+  try {
+    const caps = traccia.getCapabilities();
+    const settings = traccia.getSettings ? traccia.getSettings() : {};
+    if (caps.zoom && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
+      const slider = $('zoomSlider');
+      slider.min = caps.zoom.min;
+      slider.max = Math.min(caps.zoom.max, 6);
+      slider.step = caps.zoom.step || 0.1;
+      slider.value = settings.zoom ?? caps.zoom.min;
+      $('zoomVal').textContent = Number(slider.value).toFixed(1) + '×';
+      $('zoomWrap').hidden = false;
+      slider.oninput = async () => {
+        const val = Number(slider.value);
+        $('zoomVal').textContent = val.toFixed(1) + '×';
+        try { await traccia.applyConstraints({ advanced: [{ zoom: val }] }); } catch (e) {}
+      };
+    }
+    if (caps.torch) {
+      $('btnTorcia').hidden = false;
+      $('btnTorcia').onclick = async () => {
+        const nuovoStato = !torciaAttiva;
+        try {
+          await traccia.applyConstraints({ advanced: [{ torch: nuovoStato }] });
+          torciaAttiva = nuovoStato;
+          $('btnTorcia').classList.toggle('attivo', torciaAttiva);
+        } catch (e) {}
+      };
+    }
+    if (Array.isArray(caps.focusMode) && caps.focusMode.length) {
+      $('btnFuoco').hidden = false;
+      $('btnFuoco').onclick = async () => {
+        try {
+          if (caps.focusMode.includes('single-shot')) {
+            await traccia.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+          }
+          if (caps.focusMode.includes('continuous')) {
+            setTimeout(() => {
+              traccia.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+            }, 600);
+          }
+          feedbackFuoco();
+        } catch (e) {}
+      };
+    }
+  } catch (e) {}
+}
+
+function feedbackFuoco() {
+  const g = $('riquadroGuida');
+  if (!g) return;
+  g.style.borderColor = '#2ecc71';
+  setTimeout(() => { g.style.borderColor = 'rgba(201,162,39,.72)'; }, 500);
+}
+
+$('video').onclick = async () => {
+  if (!tracciaVideo || typeof tracciaVideo.getCapabilities !== 'function') return;
+  try {
+    const caps = tracciaVideo.getCapabilities();
+    if (Array.isArray(caps.focusMode)) {
+      if (caps.focusMode.includes('single-shot')) {
+        await tracciaVideo.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+        feedbackFuoco();
+      }
+      if (caps.focusMode.includes('continuous')) {
+        setTimeout(() => {
+          tracciaVideo.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        }, 700);
+      }
+    }
+  } catch (e) {}
+};
+
 function feedbackScatto() {
   try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
   const f = $('flash');
@@ -196,8 +319,8 @@ function apriZoom(src) {
   $('zoomImg').src = src;
   $('lightbox').hidden = false;
 }
-$('chiudiZoom').onclick = $('lightbox').onclick = e => {
-  if (e.target === $('lightbox') || e.target === $('chiudiZoom')) $('lightbox').hidden = true;
+$('chiudiZoom').onclick =$('lightbox').onclick = e => {
+  if (e.target === $('lightbox') || e.target === $('chiudiZoom'))$('lightbox').hidden = true;
 };
 
 function valutaQualitaCanvas(ctx, w, h) {
@@ -252,7 +375,7 @@ function aggiornaBoxOttica(elementiQualita) {
   if (!conAvvisi.length) {
     const ultimo = elementiQualita[elementiQualita.length - 1];
     box.className = 'ok';
-    box.textContent = 'Ottica OK (' + elementiQualita.length + ' ' + (elementiQualita.length === 1 ? 'foto' : 'foto') + ' · nitidezza ' + ultimo.nitidezza.toFixed(1) + ', lum ' + Math.round(ultimo.mediaLum) + ')';
+    box.textContent = 'Ottica OK (' + elementiQualita.length + ' foto · nitidezza ' + ultimo.nitidezza.toFixed(1) + ', lum ' + Math.round(ultimo.mediaLum) + ')';
   } else {
     box.className = 'avviso';
     box.textContent = 'Controllo ottica:\n' + conAvvisi.map(q => '• Foto ' + q.indice + ': ' + q.avvisi.join(', ')).join('\n');
@@ -308,8 +431,7 @@ function livelloSicurezza(testo) {
 }
 
 function mostra(dati) {
-  if (!dati || !Object.keys(dati).length) { $('campi').replaceChildren(); return; }
-  $('campi').replaceChildren(...Object.entries(nomi).flatMap(([k, nome]) => {
+  if (!dati || !Object.keys(dati).length) { $('campi').replaceChildren(); return; }$('campi').replaceChildren(...Object.entries(nomi).flatMap(([k, nome]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = nome;
     dd.textContent = [].concat(dati[k] ?? '—').map(x => typeof x === 'object' && x !== null ? Object.values(x).join(': ') : x).join('\n');
@@ -321,7 +443,11 @@ function mostra(dati) {
 let foto = [], precedente = '', ultimiDati = null, storicoQualita = [];
 
 navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } } })
-  .then(flusso => { $('video').srcObject = flusso; })
+  .then(flusso => {
+    $('video').srcObject = flusso;
+    const [traccia] = flusso.getVideoTracks();
+    configuraControlliOttici(traccia);
+  })
   .catch(e => { $('out').textContent = 'Fotocamera non disponibile (' + e.name + '). Consenti l\'accesso e ricarica la pagina.'; });
 
 function aggiungiFoto(item) {
@@ -409,7 +535,7 @@ function renderServizi(servizi = [], disabilitato = false) {
 
 function aggiungiServizio() {
   if (!aperta) return;
-  const data = $('tecData').value, costo = $('tecCosto').value, nota = $('tecNota').value.trim();
+  const data = $('tecData').value, costo = $('tecCosto').value, nota =$('tecNota').value.trim();
   if (!data || !nota) { alert('Compila almeno Data e Note'); return; }
   const voci = leggi().map(v => {
     if (v.id !== aperta) return v;
@@ -418,7 +544,7 @@ function aggiungiServizio() {
     return { ...v, servizi: serv };
   });
   scrivi(voci);
-  $('tecData').value = ''; $('tecCosto').value = ''; $('tecNota').value = '';
+  $('tecData').value = ''; $('tecCosto').value = '';$('tecNota').value = '';
   scheda(aperta);
 }
 $('aggiungiServizio').onclick = aggiungiServizio;
@@ -440,8 +566,7 @@ function azzera() {
   aggiorna();
   $('riprova').hidden = true;
   $('out').textContent = 'Nuovo orologio: inquadra il quadrante.';
-  $('campi').replaceChildren();
-  $('prezzi').hidden = true;
+  $('campi').replaceChildren();$('prezzi').hidden = true;
   aperta = null;
   scheda(null);
 }
@@ -450,8 +575,7 @@ $('reset').onclick = azzera;
 $('go').onclick = scatta;
 
 $('sfoglia').onclick = () => {
-  if (!$('key').value.trim()) { $('key').hidden = false; $('out').textContent = 'Inserisci prima la chiave.'; return; }
-  $('galleria').click();
+  if (!$('key').value.trim()) {$('key').hidden = false; $('out').textContent = 'Inserisci prima la chiave.'; return; }$('galleria').click();
 };
 $('galleria').onchange = async e => {
   const scelti = [...e.target.files];
@@ -477,9 +601,9 @@ $('copiaScheda').onclick = async () => {
     const val = [].concat(ultimiDati[k] ?? '—').map(x => typeof x === 'object' && x !== null ? Object.values(x).join(': ') : x).join('; ');
     return nome + ': ' + val;
   });
-  if ($('corredo').value !== 'standard') righe.push('Condizione/corredo: ' + $('corredo').selectedOptions[0].textContent);
-  if ($('prezzo').value) righe.push('Prezzo pagato: ' + $('prezzo').value + ' €');
-  if ($('nota').value) righe.push('Nota: ' + $('nota').value);
+  if ($('corredo').value !== 'standard') righe.push('Condizione/corredo: ' +$('corredo').selectedOptions[0].textContent);
+  if ($('prezzo').value) righe.push('Prezzo pagato: ' +$('prezzo').value + ' €');
+  if ($('nota').value) righe.push('Nota: ' +$('nota').value);
   const testo = righe.join('\n');
   try {
     await navigator.clipboard.writeText(testo);
@@ -604,265 +728,3 @@ function fattoreCorredo(codice) {
 
 function valore(d, codiceCorredo) {
   if (!d || typeof d !== 'object') return null;
-  let min = numEuro(d.stima_min), max = numEuro(d.stima_max);
-  if (!(min > 0 && max > 0)) {
-    const n = (String(d.stima || '').match(/\d{1,3}(?:[.\s]\d{3})+|\d+/g) || []).map(x => Number(x.replace(/\D/g, '')));
-    if (!n.length) return null;
-    min = n[0]; max = n[1] || n[0];
-  }
-  if (min > max) [min, max] = [max, min];
-  const f = fattoreCorredo(codiceCorredo || 'standard');
-  return [Math.round(min * f), Math.round(max * f)];
-}
-
-function testoMargine(dati, prezzo, codiceCorredo) {
-  const p = Number(prezzo);
-  const st = valore(dati, codiceCorredo);
-  if (!(p > 0) || !st) return '';
-  const diffMin = st[0] - p, diffMax = st[1] - p;
-  const fmt = n => (n >= 0 ? '+' : '') + n.toLocaleString('it-IT') + ' €';
-  const suffisso = (codiceCorredo && codiceCorredo !== 'standard') ? ' (adattata a corredo)' : '';
-  return 'Differenza indicativa vs stima' + suffisso + ': ' + fmt(diffMin) + ' / ' + fmt(diffMax);
-}
-
-function scheda(id) {
-  const v = leggi().find(x => x.id === id);
-  aperta = v ? id : null;
-  $('mio').hidden = !v;
-  $('corredoBox').hidden = !v;
-  $('manutenzioneBox').hidden = !v;
-  $('prezzo').value = v?.prezzo ?? '';
-  $('nota').value = v?.nota ?? '';
-  $('corredo').value = v?.corredo ?? 'standard';
-  $('margine').textContent = v ? testoMargine(v.dati, v.prezzo, v.corredo) : '';
-  renderComponenti(v?.componenti || [], !v);
-  renderServizi(v?.servizi || [], !v);
-}
-
-function annota() {
-  const ok = scrivi(leggi().map(v => v.id === aperta ? { ...v, prezzo: $('prezzo').value, nota: $('nota').value, corredo: $('corredo').value } : v));
-  if (!ok) $('out').textContent = 'Memoria piena: nota non salvata.';
-  else {
-    const v = leggi().find(x => x.id === aperta);
-    $('margine').textContent = v ? testoMargine(v.dati, v.prezzo, v.corredo) : '';
-  }
-}
-$('prezzo').oninput = $('nota').oninput = $('corredo').onchange = annota;
-
-function totale(voci) {
-  const euro = n => n.toLocaleString('it-IT') + ' €';
-  const fmt = n => (n >= 0 ? '+' : '') + n.toLocaleString('it-IT') + ' €';
-  const stime = voci.map(v => valore(v.dati, v.corredo)).filter(Boolean);
-  const pagati = voci.map(v => Number(v.prezzo)).filter(n => n > 0);
-  const somma = a => a.reduce((t, n) => t + n, 0);
-  const righe = [];
-  if (stime.length) righe.push('Valore stimato (con corredo): ' + euro(somma(stime.map(x => x[0]))) + ' - ' + euro(somma(stime.map(x => x[1]))) + ' (' + stime.length + ' di ' + voci.length + ' orologi)');
-  if (pagati.length) righe.push('Pagato: ' + euro(somma(pagati)) + ' (' + pagati.length + ' di ' + voci.length + ')');
-  const coppie = voci.map(v => ({ p: Number(v.prezzo), s: valore(v.dati, v.corredo) })).filter(x => x.p > 0 && x.s);
-  if (coppie.length) {
-    const dMin = somma(coppie.map(x => x.s[0] - x.p));
-    const dMax = somma(coppie.map(x => x.s[1] - x.p));
-    righe.push('Differenza su orologi con prezzo e stima (' + coppie.length + '): ' + fmt(dMin) + ' / ' + fmt(dMax));
-  }
-  $('totale').textContent = righe.join('\n');
-}
-
-function ordinaVoci(voci, criterio) {
-  const copia = [...voci];
-  if (criterio === 'marca_asc') {
-    copia.sort((a, b) => String(a.dati?.marca || '').localeCompare(String(b.dati?.marca || ''), 'it', { sensitivity: 'base' }));
-  } else if (criterio === 'stima_desc') {
-    const media = v => { const s = valore(v.dati, v.corredo); return s ? (s[0] + s[1]) / 2 : -1; };
-    copia.sort((a, b) => media(b) - media(a));
-  } else if (criterio === 'prezzo_desc') {
-    copia.sort((a, b) => (Number(b.prezzo) || 0) - (Number(a.prezzo) || 0));
-  } else {
-    copia.sort((a, b) => Number(b.id) - Number(a.id));
-  }
-  return copia;
-}
-
-function elenco() {
-  const tutte = leggi();
-  const q = ($('cerca').value || '').trim().toLowerCase();
-  const filtrate = q ? tutte.filter(v => [v.dati?.marca, v.dati?.modello, v.dati?.referenza, v.dati?.varianti_e_coevita, v.nota].filter(Boolean).join(' ').toLowerCase().includes(q)) : tutte;
-  const voci = ordinaVoci(filtrate, $('ordina').value);
-  totale(voci);
-  if (!voci.length) { $('lista').textContent = q ? 'Nessun orologio corrisponde alla ricerca.' : 'Nessun orologio salvato.'; return; }
-  $('lista').replaceChildren(...voci.map(v => {
-    const riga = document.createElement('div'), img = document.createElement('img');
-    const apri = document.createElement('button'), via = document.createElement('button');
-    const pallino = document.createElement('span'), testo = document.createElement('span');
-    const sic = livelloSicurezza(v.dati?.sicurezza);
-    riga.className = 'voce';
-    img.src = v.mini; img.alt = '';
-    img.onclick = () => apriZoom(v.mini);
-    pallino.className = 'badge ' + sic.cls;
-    pallino.title = sic.label;
-    pallino.setAttribute('aria-label', sic.label);
-    testo.className = 'testo';
-    testo.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.prezzo && 'pagato ' + v.prezzo + ' €', v.nota, v.data].filter(Boolean).join(' · ');
-    apri.append(pallino, testo);
-    apri.onclick = async () => {
-      if ($('go').disabled) return;
-      const salvate = (await leggiFoto(v.id)) || [];
-      azzera();
-      corrente = v.id;
-      foto = [...salvate];
-      storicoQualita = [];
-      aggiornaBoxOttica([]);
-      ultimiDati = v.dati;
-      precedente = salvate.length ? '' : JSON.stringify(v.dati);
-      aggiorna();
-      mostra(v.dati);
-      collega(v.dati);
-      scheda(v.id);
-      $('out').textContent = 'Salvato il ' + v.data;
-      $('storia').hidden = true;
-    };
-    via.type = 'button';
-    via.textContent = '✕'; via.className = 'via';
-    via.onclick = () => {
-      if (!confirm('Cancellare questo orologio?')) return;
-      scrivi(leggi().filter(x => x.id !== v.id));
-      togliFoto(v.id);
-      if (corrente === v.id) azzera();
-      elenco();
-    };
-    riga.append(img, apri, via);
-    return riga;
-  }));
-}
-$('cerca').oninput = elenco;
-$('ordina').onchange = elenco;
-
-$('esporta').onclick = async () => {
-  const voci = leggi();
-  if (!voci.length) { $('esito').textContent = 'Non c\'è ancora niente da salvare.'; return; }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(await Promise.all(voci.map(async v => ({ ...v, foto: await leggiFoto(v.id) }))))], { type: 'application/json' }));
-  a.download = 'orologi-' + new Date().toISOString().slice(0, 10) + '.json';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  $('esito').textContent = 'Copia di ' + voci.length + ' orologi: ' + a.download + ', nei Download.';
-};
-$('importa').onclick = () => $('file').click();
-$('file').onchange = async e => {
-  const f = e.target.files[0];
-  e.target.value = '';
-  if (!f) return;
-  try {
-    const nuove = JSON.parse(await f.text());
-    const valida = v => v && (typeof v.id === 'number' || typeof v.id === 'string') && v.dati && typeof v.dati === 'object' && !Array.isArray(v.dati) && String(v.mini || '').startsWith('data:image/');
-    if (!Array.isArray(nuove) || !nuove.every(valida)) throw new Error();
-    const presenti = leggi(), ids = new Set(presenti.map(v => v.id));
-    const aggiunte = [];
-    for (const { foto: scatti, ...v } of nuove.filter(v => !ids.has(v.id))) {
-      v.conFoto = false;
-      if (Array.isArray(scatti) && scatti.length) try { await scriviFoto(v.id, scatti); v.conFoto = true; } catch (err) {}
-      aggiunte.push(v);
-    }
-    if (!scrivi([...presenti, ...aggiunte].sort((a, b) => Number(b.id) - Number(a.id)))) { $('esito').textContent = 'Memoria piena: non ripristinato.'; return; }
-    elenco();
-    $('esito').textContent = 'Orologi ripristinati: ' + aggiunte.length + ' (totale: ' + leggi().length + ').';
-  } catch (err) { $('esito').textContent = 'File non valido: scegli una copia salvata da questa app.'; }
-};
-$('apri').onclick = () => { $('esito').textContent = ''; $('cerca').value = ''; $('ordina').value = 'data_desc'; elenco(); $('storia').hidden = false; };
-$('chiudi').onclick = () => { $('storia').hidden = true; };
-
-async function analizza() {
-  const key = $('key').value.trim();
-  if (!key || !foto.length) { $('out').textContent = 'Inserisci la chiave e almeno una foto.'; return; }
-  try { localStorage.setItem('gkey', key); } catch (e) {}
-  $('key').hidden = true;
-  $('toggleKey').hidden = false;
-  $('toggleKey').textContent = 'Chiave';
-  const occupa = v => ['go', 'reset', 'apri', 'riprova', 'sfoglia'].forEach(id => $(id).disabled = v);
-  occupa(true);
-  $('riprova').hidden = true;
-  if (!ultimiDati) {
-    $('prezzi').hidden = true;
-    mostra({});
-    scheda(null);
-  }
-  $('out').textContent = (ultimiDati ? 'Aggiorno analisi con ' : 'Sto analizzando ') + foto.length + ' foto...';
-  try {
-    const extra = precedente ? '\nDati già raccolti su questo orologio da foto non più disponibili, da precisare con le nuove:\n' + precedente : '';
-    const parts = [{ text: domanda + extra }, ...foto.flatMap((f, i) => [{ text: 'Foto ' + (i + 1) + ' di ' + foto.length + ' (' + (guidaFoto[i] || 'Dettaglio') + '):' }, f])];
-    const chiama = async (modello, secondi) => {
-      const stop = new AbortController();
-      const timer = setTimeout(() => stop.abort(), secondi * 1000);
-      try {
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modello + ':generateContent', {
-          method: 'POST',
-          signal: stop.signal,
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json' } })
-        });
-        return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
-      } finally { clearTimeout(timer); }
-    };
-    const inizio = Date.now();
-    let r, leggero = false, motivo = '';
-    try { r = await chiama('gemini-flash-latest', 25); }
-    catch (e) { if (e.name !== 'AbortError') throw e; }
-    if (!r || r.status === 429 || r.status >= 500) {
-      leggero = true;
-      motivo = !r ? 'nessuna risposta entro 25 secondi' : r.status === 429 ? 'quota esaurita (429)' : 'server sovraccarico (' + r.status + ')';
-      if (r?.j.error?.message) motivo += ': ' + r.j.error.message.slice(0, 200);
-      $('out').textContent = 'Provo il modello leggero. Motivo: ' + motivo;
-      r = await chiama('gemini-flash-lite-latest', 45);
-    }
-    const j = r.j;
-    if (!r.ok) throw new Error(j.error?.message || r.status);
-    const testo = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
-    if (!testo) throw new Error('Nessuna risposta, riprova.');
-    let dati = JSON.parse(testo);
-    if (Array.isArray(dati)) dati = dati[0];
-    if (!dati || typeof dati !== 'object') throw new Error('Risposta non valida dal modello.');
-    ultimiDati = dati;
-    mostra(dati);
-    const secondi = Math.round((Date.now() - inizio) / 1000);
-    $('out').textContent = 'Risposta in ' + secondi + ' secondi (' + (leggero ? 'modello leggero' : 'modello principale') + ').' + (leggero ? '\nMeno preciso. Motivo: ' + motivo : '');
-    collega(dati);
-    await salva(dati);
-  } catch (e) {
-    $('out').textContent = (e.name === 'AbortError' ? 'Troppo tempo, tocca Riprova analisi.' : 'Errore: ' + e.message);
-    $('riprova').hidden = false;
-    const v = leggi().find(x => x.id === corrente);
-    if (v) { mostra(v.dati); collega(v.dati); scheda(v.id); }
-  }
-  occupa(false);
-}
-
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then(reg => {
-    const offriAggiornamento = sw => {
-      if (!sw) return;
-      $('aggiornaSw').hidden = false;
-      $('aggiornaSw').onclick = () => {
-        sw.postMessage({ type: 'SKIP_WAITING' });
-      };
-    };
-    if (reg.waiting) offriAggiornamento(reg.waiting);
-    reg.addEventListener('updatefound', () => {
-      const inst = reg.installing;
-      if (!inst) return;
-      inst.addEventListener('statechange', () => {
-        if (inst.state === 'installed' && navigator.serviceWorker.controller) {
-          offriAggiornamento(inst);
-        }
-      });
-    });
-  }).catch(() => {});
-
-  let ricaricato = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (ricaricato) return;
-    ricaricato = true;
-    window.location.reload();
-  });
-}
-</script>
-</body>
-</html>
