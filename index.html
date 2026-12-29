@@ -36,19 +36,26 @@ button:disabled{opacity:.55}
 .filtri{display:flex;gap:8px;margin-top:8px;align-items:center}
 .filtri input{flex:1;margin:0}
 .filtri select{width:auto;max-width:46%;margin:0;font-size:14px;padding:12px 8px}
-#conta{font-size:14px;text-align:center}
-#scatti{display:flex;gap:10px;justify-content:center;margin-top:8px}
-.thumb{position:relative;width:58px;height:58px}
+#conta{font-size:14px;text-align:center;line-height:1.35}
+#scatti{display:flex;gap:10px;justify-content:center;margin-top:8px;flex-wrap:wrap}
+.thumb{position:relative;width:58px}
 .thumb img{width:58px;height:58px;object-fit:cover;border:1px solid #c9a227;border-radius:6px;display:block;cursor:pointer}
+.thumb .etichetta{font-size:10px;color:#f5e6b3;text-align:center;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;margin:0;padding:0;border-radius:50%;font-size:12px;line-height:20px;background:#c9a227;color:#111;border:none;font-weight:700;cursor:pointer}
 #mio input{margin-top:8px}
 #totale{white-space:pre-line;color:#c9a227}
 #storia{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:2}
 #storia[hidden]{display:none}
 .voce{display:flex;gap:10px;align-items:center;margin-top:12px}
-.voce img{width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer}
-.voce button{margin:0;text-align:left}
-.voce .via{width:auto}
+.voce img{width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer;flex-shrink:0}
+.voce button{margin:0;text-align:left;display:flex;align-items:center;gap:8px}
+.voce .testo{flex:1;min-width:0}
+.voce .via{width:auto;flex-shrink:0;justify-content:center}
+.badge{display:inline-block;width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.badge.alta{background:#2ecc71}
+.badge.media{background:#f1c40f}
+.badge.bassa{background:#e74c3c}
+.badge.nd{background:#777}
 #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
 #lightbox[hidden]{display:none}
 #lightbox img{max-width:100%;max-height:80vh;object-fit:contain;border:1px solid #c9a227;border-radius:8px}
@@ -64,7 +71,7 @@ button:disabled{opacity:.55}
 <button id="toggleKey" class="miniBtn" type="button" hidden>Chiave</button>
 <button id="espandi" class="miniBtn" type="button" aria-expanded="false">Espandi</button>
 </div>
-<div id="out">Inquadra il quadrante e tocca Analizza.</div>
+<div id="out">Inquadra il quadrante e tocca Scatta e analizza.</div>
 <dl id="campi"></dl>
 <div id="mio" hidden>
 <input id="prezzo" type="number" inputmode="numeric" min="0" placeholder="Prezzo pagato (euro)">
@@ -78,7 +85,7 @@ button:disabled{opacity:.55}
 </div>
 </div>
 <div id="basso">
-<div id="conta">Nuovo orologio: inquadra il quadrante</div>
+<div id="conta">Foto 1: inquadra il quadrante</div>
 <div id="scatti"></div>
 <button id="go">Scatta e analizza</button>
 <button id="riprova" hidden>Riprova analisi</button>
@@ -170,6 +177,17 @@ Criteri per sicurezza, riferiti solo all'identificazione di modello e referenza,
 Scegli il livello in base a questi criteri, senza usare Media per prudenza. Non scrivere di aver letto un numero se nelle foto non si legge.`;
 
 const nomi = { marca: 'Marca', modello: 'Modello', referenza: 'Referenza', anni: 'Anni', movimento: 'Movimento', stima: 'Stima indicativa', sicurezza: 'Sicurezza', consigli: 'Consigli', foto: 'Cosa ho letto nelle foto' };
+
+// Etichette guida per i 4 scatti consigliati
+const guidaFoto = ['Quadrante', 'Fondello', 'Profilo', 'Movimento'];
+
+function livelloSicurezza(testo) {
+  const s = String(testo || '').trim().toLowerCase();
+  if (/^alta\b/.test(s)) return { cls: 'alta', label: 'Sicurezza alta' };
+  if (/^media\b/.test(s)) return { cls: 'media', label: 'Sicurezza media' };
+  if (/^bassa\b/.test(s)) return { cls: 'bassa', label: 'Sicurezza bassa' };
+  return { cls: 'nd', label: 'Sicurezza non indicata' };
+}
 
 function mostra(dati) {
   if (!dati || !Object.keys(dati).length) { $('campi').replaceChildren(); return; }
@@ -264,12 +282,19 @@ $('copiaScheda').onclick = async () => {
   }
 };
 
-// Mostra quali foto ha l'orologio aperto, con zoom e rimozione singola
+// Mostra quali foto ha l'orologio aperto, con promemoria su quale scatto manca
 function aggiorna() {
   const stesso = foto.length > 0 || corrente !== null;
   $('go').textContent = stesso ? 'Aggiungi foto a questo orologio' : 'Scatta e analizza';
   $('reset').hidden = !stesso;
-  $('conta').textContent = stesso ? 'Foto di questo orologio: ' + foto.length + (foto.length === 4 ? ' (la prossima sostituisce la seconda)' : '') : 'Nuovo orologio: inquadra il quadrante';
+  if (!stesso) {
+    $('conta').textContent = 'Foto 1: inquadra il quadrante';
+  } else if (foto.length < 4) {
+    const prossima = guidaFoto[foto.length] || 'Dettaglio';
+    $('conta').textContent = 'Foto ' + foto.length + '/4 · Prossima consigliata: ' + prossima;
+  } else {
+    $('conta').textContent = 'Foto 4/4 (la prossima sostituisce la seconda)';
+  }
   $('scatti').replaceChildren(...foto.map((f, i) => {
     const box = document.createElement('div');
     box.className = 'thumb';
@@ -288,7 +313,10 @@ function aggiorna() {
       foto.splice(i, 1);
       aggiorna();
     };
-    box.append(img, del);
+    const tag = document.createElement('div');
+    tag.className = 'etichetta';
+    tag.textContent = guidaFoto[i] || ('Foto ' + (i + 1));
+    box.append(img, del, tag);
     return box;
   }));
 }
@@ -449,10 +477,17 @@ function elenco() {
   $('lista').replaceChildren(...voci.map(v => {
     const riga = document.createElement('div'), img = document.createElement('img');
     const apri = document.createElement('button'), via = document.createElement('button');
+    const pallino = document.createElement('span'), testo = document.createElement('span');
+    const sic = livelloSicurezza(v.dati?.sicurezza);
     riga.className = 'voce';
     img.src = v.mini; img.alt = '';
     img.onclick = () => apriZoom(v.mini);
-    apri.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.prezzo && 'pagato ' + v.prezzo + ' €', v.nota, v.data].filter(Boolean).join(' · ');
+    pallino.className = 'badge ' + sic.cls;
+    pallino.title = sic.label;
+    pallino.setAttribute('aria-label', sic.label);
+    testo.className = 'testo';
+    testo.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.prezzo && 'pagato ' + v.prezzo + ' €', v.nota, v.data].filter(Boolean).join(' · ');
+    apri.append(pallino, testo);
     apri.onclick = async () => {
       if ($('go').disabled) return;
       const salvate = (await leggiFoto(v.id)) || [];
