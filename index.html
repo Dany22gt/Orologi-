@@ -70,6 +70,12 @@ button:disabled{opacity:.55}
 .thumb img{width:58px;height:58px;object-fit:cover;border:1px solid #c9a227;border-radius:6px;display:block;cursor:pointer}
 .thumb .etichetta{font-size:10px;color:#f5e6b3;text-align:center;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;margin:0;padding:0;border-radius:50%;font-size:12px;line-height:20px;background:#c9a227;color:#111;border:none;font-weight:700;cursor:pointer}
+.thumb.daSostituire img{border:2px solid #e74c3c;box-shadow:0 0 0 2px rgba(231,76,60,.45)}
+#qualitaLive{font-size:12px;text-align:center;margin-top:4px;min-height:1.2em;color:#bbb}
+#qualitaLive.ok{color:#2ecc71}
+#qualitaLive.warn{color:#f1c40f}
+#qualitaLive.bad{color:#e74c3c}
+#condividiBreve{display:inline-block;width:auto;margin:0;padding:8px 12px;border:1px solid #c9a227;border-radius:8px;color:#c9a227;text-decoration:none;background:#1a1a1a;font-size:14px;cursor:pointer}
 #mio input{margin-top:8px}
 #extra{margin-top:8px}
 #verdetto{margin-top:6px;font-size:15px;font-weight:700}
@@ -195,10 +201,12 @@ button:disabled{opacity:.55}
 <a id="ebay" target="_blank" rel="noopener">Venduti eBay</a>
 <a id="c24" target="_blank" rel="noopener">Chrono24</a>
 <button id="copiaScheda" type="button">Copia scheda</button>
+<button id="condividiBreve" type="button">Condividi riepilogo</button>
 </div>
 </div>
 <div id="basso" hidden>
 <div id="conta">Foto 1: inquadra il quadrante</div>
+<div id="qualitaLive" hidden></div>
 <div id="scatti"></div>
 <button id="go">Scatta e analizza</button>
 <button id="riprova" hidden>Riprova analisi</button>
@@ -243,6 +251,8 @@ let corrente = null;
 let aperta = null;
 let selezionatiConfronto = [];
 let foto = [], precedente = '', ultimiDati = null, avvisiQualita = [];
+let indiceSostituzione = 1;
+let timerQualita = null;
 let streamAttivo = null;
 
 function sincronizzaChiaveUI() {
@@ -307,7 +317,61 @@ $('espandi').onclick = () => {
   $('espandi').setAttribute('aria-expanded', String(aperto));
 };
 
+function fermaMonitorQualita() {
+  if (timerQualita) { clearInterval(timerQualita); timerQualita = null; }
+  const q = $('qualitaLive');
+  if (q) { q.hidden = true; q.textContent = ''; q.className = ''; }
+}
+
+function avviaMonitorQualita() {
+  fermaMonitorQualita();
+  const qEl = $('qualitaLive');
+  if (!qEl) return;
+  qEl.hidden = false;
+  timerQualita = setInterval(() => {
+    const v = $('video');
+    if (!streamAttivo || !v || v.hidden || !v.videoWidth || !v.videoHeight) {
+      qEl.textContent = '';
+      qEl.className = '';
+      return;
+    }
+    const cw = 96, ch = Math.max(54, Math.round(96 * (v.videoHeight / v.videoWidth)));
+    const off = document.createElement('canvas');
+    off.width = cw; off.height = ch;
+    const octx = off.getContext('2d');
+    octx.drawImage(v, 0, 0, cw, ch);
+    const data = octx.getImageData(0, 0, cw, ch).data;
+    const lum = new Float32Array(cw * ch);
+    let sumLum = 0;
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      const y = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      lum[p] = y; sumLum += y;
+    }
+    const mediaLum = sumLum / lum.length;
+    let gradSum = 0, count = 0;
+    for (let y = 0; y < ch - 1; y++) {
+      for (let x = 0; x < cw - 1; x++) {
+        const idx = y * cw + x;
+        gradSum += Math.hypot(Math.abs(lum[idx] - lum[idx + 1]), Math.abs(lum[idx] - lum[idx + cw]));
+        count++;
+      }
+    }
+    const nitidezza = count ? gradSum / count : 0;
+    if (mediaLum < 45) {
+      qEl.textContent = 'Ottica live: luce bassa (avvicinati a una fonte di luce)';
+      qEl.className = 'bad';
+    } else if (nitidezza < 6.5) {
+      qEl.textContent = 'Ottica live: possibile sfocatura o micromosso';
+      qEl.className = 'warn';
+    } else {
+      qEl.textContent = 'Ottica live: buona luce e nitidezza';
+      qEl.className = 'ok';
+    }
+  }, 700);
+}
+
 function fermaFotocamera() {
+  fermaMonitorQualita();
   if (streamAttivo) {
     streamAttivo.getTracks().forEach(t => t.stop());
     streamAttivo = null;
@@ -324,6 +388,7 @@ async function avviaFotocamera() {
   try {
     streamAttivo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } } });
     $('video').srcObject = streamAttivo;
+    avviaMonitorQualita();
     return true;
   } catch (e) {
     $('out').textContent = 'Fotocamera non disponibile (' + e.name + '). Consenti l\'accesso oppure usa "Dalla galleria".';
@@ -528,7 +593,8 @@ function mostra(dati) {
 function aggiungiFoto(item) {
   if (foto.length >= 4) {
     if (ultimiDati) precedente = JSON.stringify(ultimiDati);
-    foto.splice(1, 1);
+    const idx = Math.max(0, Math.min(foto.length - 1, indiceSostituzione));
+    foto.splice(idx, 1);
   }
   foto.push(item.part);
   if (item.qualita?.avvisi?.length) {
@@ -557,7 +623,7 @@ async function scatta() {
 }
 
 function azzera() {
-  foto = []; precedente = ''; ultimiDati = null; corrente = null; avvisiQualita = [];
+  foto = []; precedente = ''; ultimiDati = null; corrente = null; avvisiQualita = []; indiceSostituzione = 1;
   aggiorna();
   $('riprova').hidden = true;
   $('out').textContent = 'Nuovo orologio: inquadra il quadrante.';
@@ -610,6 +676,35 @@ $('copiaScheda').onclick = async () => {
   }
 };
 
+$('condividiBreve').onclick = async () => {
+  if (!ultimiDati) return;
+  const titolo = [ultimiDati.marca, ultimiDati.modello, ultimiDati.referenza].filter(v => v && !/non determinabile/i.test(v)).join(' ');
+  const st = valore(ultimiDati, $('corredo').value);
+  const euro = n => n.toLocaleString('it-IT') + ' €';
+  const righe = [];
+  righe.push(titolo || 'Scheda orologio');
+  if (ultimiDati.anni && !/non determinabile/i.test(ultimiDati.anni)) righe.push('Anni: ' + ultimiDati.anni);
+  if (st) righe.push('Stima indicativa: ' + euro(st[0]) + ' - ' + euro(st[1]));
+  else if (ultimiDati.stima) righe.push('Stima indicativa: ' + ultimiDati.stima);
+  if ($('corredo').value !== 'standard') righe.push('Corredo: ' + $('corredo').selectedOptions[0].textContent);
+  righe.push('Nota: stima indicativa generata con AI, non è una perizia.');
+  const testo = righe.join('\n');
+  if (navigator.share) {
+    try {
+      await navigator.share({ text: testo });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(testo);
+    $('out').textContent = 'Riepilogo rapido copiato negli appunti.';
+  } catch (e) {
+    $('out').textContent = 'Condivisione/copia non riuscita dal browser.';
+  }
+};
+
 function aggiorna() {
   const stesso = foto.length > 0 || corrente !== null;
   $('go').textContent = stesso ? 'Aggiungi foto a questo orologio' : 'Scatta e analizza';
@@ -620,11 +715,12 @@ function aggiorna() {
     const prossima = guidaFoto[foto.length] || 'Dettaglio';
     $('conta').textContent = 'Foto ' + foto.length + '/4 · Prossima consigliata: ' + prossima;
   } else {
-    $('conta').textContent = 'Foto 4/4 (la prossima sostituisce la seconda)';
+    if (indiceSostituzione >= foto.length) indiceSostituzione = 1;
+    $('conta').textContent = 'Foto 4/4 · Tocca un\'etichetta per scegliere quale sostituire (ora: Foto ' + (indiceSostituzione + 1) + ')';
   }
   $('scatti').replaceChildren(...foto.map((f, i) => {
     const box = document.createElement('div');
-    box.className = 'thumb';
+    box.className = 'thumb' + (foto.length >= 4 && i === indiceSostituzione ? ' daSostituire' : '');
     const img = document.createElement('img');
     const src = 'data:image/jpeg;base64,' + f.inline_data.data;
     img.src = src;
@@ -643,6 +739,15 @@ function aggiorna() {
     const tag = document.createElement('div');
     tag.className = 'etichetta';
     tag.textContent = guidaFoto[i] || ('Foto ' + (i + 1));
+    if (foto.length >= 4) {
+      tag.style.cursor = 'pointer';
+      tag.title = 'Tocca per sostituire questa foto al prossimo scatto';
+      tag.onclick = e => {
+        e.stopPropagation();
+        indiceSostituzione = i;
+        aggiorna();
+      };
+    }
     box.append(img, del, tag);
     return box;
   }));
