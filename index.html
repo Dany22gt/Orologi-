@@ -237,9 +237,10 @@ async function prepara(file) {
 }
 
 const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano con un oggetto JSON con queste chiavi, tutte di tipo testo tranne stima_min e stima_max, che sono numeri interi in euro senza separatori (null se non determinabile):
-marca, modello, referenza (la più probabile), anni (di produzione), movimento, varianti_e_coevita (campanelli d'allarme visivi, coevità di quadrante/sfere/ghiera/cassa/movimento e varianti da verificare, senza dichiarare l'autenticità), stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (Alta, Media o Bassa secondo i criteri qui sotto, poi il perché e cosa servirebbe per salire di livello), consigli (foto o dettagli che aiuterebbero), foto (una riga per ogni foto: che lato o dettaglio si vede e quale informazione aggiunge; se non aggiunge nulla o non si legge, dillo).
+marca, modello, referenza (la più probabile), anni (di produzione), movimento (calibro se noto), carica (automatica, manuale o al quarzo), diametro (della cassa, in mm), materiale (cassa e bracciale o cinturino), vetro, quadrante (colore e particolarità), impermeabilita, effetto_corredo (quanto cambia indicativamente la stima con o senza scatola e documenti), varianti_e_coevita (campanelli d'allarme visivi, coevità di quadrante/sfere/ghiera/cassa/movimento e varianti da verificare, senza dichiarare l'autenticità), stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (Alta, Media o Bassa secondo i criteri qui sotto, poi il perché e cosa servirebbe per salire di livello), consigli (foto o dettagli che aiuterebbero), foto (una riga per ogni foto: che lato o dettaglio si vede e quale informazione aggiunge; se non aggiunge nulla o non si legge, dillo).
 Le foto mostrano lo stesso orologio da lati diversi (quadrante, cassa, fondello, movimento). Esaminale tutte con la stessa attenzione: cerca su ognuna incisioni, numeri di referenza, punzoni e calibro, e aggiorna referenza, anni, varianti_e_coevita e sicurezza in base all'insieme. Se le foto si contraddicono o mostrano dettagli incoerenti con la referenza ipotizzata, segnalalo.
 Non inventare: se un dato non si legge o non è deducibile, scrivi "non determinabile". Non dichiarare l'autenticità.
+Per movimento, carica, diametro, materiale, vetro e impermeabilita puoi usare le caratteristiche note del modello identificato anche se non si vedono in foto: in quel caso aggiungi "(da scheda del modello)". Non stimare il diametro a occhio dalla foto.
 Criteri per sicurezza, riferiti solo all'identificazione di modello e referenza, non all'autenticità né al prezzo:
 - Alta: la referenza si legge in una delle foto, oppure dettagli inequivocabili ben visibili indicano una sola referenza, e le foto concordano.
 - Media: il modello è chiaro ma la referenza è dedotta dallo stile e restano più varianti possibili.
@@ -252,8 +253,15 @@ const nomi = {
   referenza: 'Referenza',
   anni: 'Anni',
   movimento: 'Movimento',
+  carica: 'Carica',
+  diametro: 'Diametro cassa',
+  materiale: 'Materiale',
+  vetro: 'Vetro',
+  quadrante: 'Quadrante',
+  impermeabilita: 'Resistenza all\'acqua',
   varianti_e_coevita: 'Varianti e coevità',
   stima: 'Stima indicativa',
+  effetto_corredo: 'Con o senza scatola e documenti',
   sicurezza: 'Sicurezza',
   consigli: 'Consigli',
   foto: 'Cosa ho letto nelle foto'
@@ -425,7 +433,10 @@ function collega(dati) {
 }
 
 function leggi() {
-  try { return JSON.parse(localStorage.getItem('storia')) || []; } catch (e) { return []; }
+  try {
+    // Chi aveva spuntato scatola e documenti passa a "Set completo"
+    return (JSON.parse(localStorage.getItem('storia')) || []).map(v => !v.corredo && v.scatola && v.documenti ? { ...v, corredo: 'full_set' } : v);
+  } catch (e) { return []; }
 }
 function scrivi(voci) {
   try { localStorage.setItem('storia', JSON.stringify(voci)); return true; } catch (e) { return false; }
@@ -562,6 +573,9 @@ function aggiornaBarraConfronto() {
   }
 }
 
+// Trasforma il testo in semplice testo, mai in codice della pagina
+const pulisci = x => String(x).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
 function apriConfrontoModal() {
   if (selezionatiConfronto.length !== 2) return;
   const tutte = leggi();
@@ -573,7 +587,7 @@ function apriConfrontoModal() {
     return s[0].toLocaleString('it-IT') + ' - ' + s[1].toLocaleString('it-IT') + ' €';
   };
   const righe = [
-    ['Foto', `<img src="${v1.mini}" alt="">`, `<img src="${v2.mini}" alt="">`],
+    ['Foto', `<img src="${pulisci(v1.mini)}" alt="">`, `<img src="${pulisci(v2.mini)}" alt="">`],
     ['Marca', v1.dati?.marca || '—', v2.dati?.marca || '—'],
     ['Modello', v1.dati?.modello || '—', v2.dati?.modello || '—'],
     ['Referenza', v1.dati?.referenza || '—', v2.dati?.referenza || '—'],
@@ -584,7 +598,7 @@ function apriConfrontoModal() {
     ['Stima adattata', formatStima(v1), formatStima(v2)],
     ['Note', v1.nota || '—', v2.nota || '—']
   ];
-  $('contenutoConfronto').innerHTML = `<h3 style="color:#c9a227;margin:12px 0 4px">Confronto affiancato</h3><table class="tabConfronto">${righe.map(([k, a, b]) => `<tr><th>${k}</th><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`;
+  $('contenutoConfronto').innerHTML = `<h3 style="color:#c9a227;margin:12px 0 4px">Confronto affiancato</h3><table class="tabConfronto">${righe.map(([k, a, b]) => `<tr><th>${k}</th><td>${k === 'Foto' ? a : pulisci(a)}</td><td>${k === 'Foto' ? b : pulisci(b)}</td></tr>`).join('')}</table>`;
   $('confrontoModal').hidden = false;
 }
 $('apriConfronto').onclick = apriConfrontoModal;
