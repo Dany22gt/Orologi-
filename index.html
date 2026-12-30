@@ -10,15 +10,35 @@
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,sans-serif}
-video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+video[hidden]{display:none}
+#home{position:fixed;inset:0;overflow:auto;padding:20px 16px 32px;background:linear-gradient(180deg,#121212 0%,#080808 100%);z-index:6;display:flex;flex-direction:column;gap:14px}
+#home[hidden]{display:none}
+.homeHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px solid #2a2a2a}
+.homeHeader h1{margin:0;font-size:26px;letter-spacing:.4px;color:#c9a227}
+.homeHeader .sotto{font-size:13px;color:#aaa;margin-top:2px}
+.homeCard{background:#161616;border:1px solid #2d2d2d;border-radius:12px;padding:14px}
+.homeCard h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:#c9a227}
+.homeAzioni{display:flex;flex-direction:column;gap:10px}
+.homeAzioni button{margin:0;padding:14px;font-size:16px;border-radius:10px;cursor:pointer}
+#homeScatta{background:#c9a227;color:#111;font-weight:700;border:none}
+#homeGalleria,#homeCronologia{background:#222;color:#eee;border:1px solid #444}
+.homeStats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.statBox{background:#101010;border:1px solid #2a2a2a;border-radius:8px;padding:10px}
+.statVal{font-size:20px;font-weight:700;color:#f5e6b3}
+.statLbl{font-size:12px;color:#aaa;margin-top:2px}
+#homeStimaTot{margin-top:10px;font-size:14px;color:#f5e6b3}
+#homeRevisioni{margin-top:8px;font-size:13px;color:#f1c40f}
+#homeKeyStato{font-size:13px;color:#bbb;margin-bottom:8px}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:20;transition:opacity .12s ease-out}
 #flash.attivo{opacity:.75;transition:none}
 #alto{position:fixed;top:0;left:0;right:0;max-height:46%;overflow:auto;padding:12px;background:rgba(0,0,0,.78);transition:max-height .2s ease}
+#alto[hidden],#basso[hidden]{display:none}
 #alto.espanso{max-height:76%}
 #barraAlto{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
 #barraAlto input{margin:0;flex:1;min-width:140px}
-.miniBtn{width:auto;margin:0;padding:10px 12px;font-size:13px;white-space:nowrap;border-color:#c9a227;color:#c9a227;background:#1a1a1a}
-#aggiornaSw{border-color:#2ecc71;color:#2ecc71}
+.miniBtn{width:auto;margin:0;padding:10px 12px;font-size:13px;white-space:nowrap;border-color:#c9a227;color:#c9a227;background:#1a1a1a;cursor:pointer}
+#aggiornaSw,#aggiornaSwHome{border-color:#2ecc71;color:#2ecc71}
 #basso{position:fixed;bottom:0;left:0;right:0;padding:8px 12px 16px;background:rgba(0,0,0,.68)}
 input,select,button{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
 button{margin-top:8px}
@@ -80,10 +100,62 @@ button:disabled{opacity:.55}
 </style>
 </head>
 <body>
-<video id="video" autoplay playsinline muted></video>
+<div id="home">
+  <div class="homeHeader">
+    <div>
+      <h1>Orologi</h1>
+      <div class="sotto">Catalogazione, analisi visiva e stime indicative</div>
+    </div>
+    <button id="aggiornaSwHome" class="miniBtn" type="button" hidden>Nuova versione</button>
+  </div>
+
+  <div class="homeCard homeAzioni">
+    <button id="homeScatta" type="button">Attiva fotocamera</button>
+    <button id="homeGalleria" type="button">Carica da galleria</button>
+    <button id="homeCronologia" type="button">Cronologia (Collezione e Desideri)</button>
+  </div>
+
+  <div class="homeCard" id="homeInCorso" hidden>
+    <h2>Scheda in corso</h2>
+    <div id="homeInCorsoTesto" style="font-size:14px;color:#eee;margin-bottom:8px"></div>
+    <div class="riga">
+      <button id="homeRiprendi" type="button" style="background:#c9a227;color:#111;font-weight:700;border:none">Riprendi scheda</button>
+      <button id="homeNuovo" type="button">Nuovo orologio</button>
+    </div>
+  </div>
+
+  <div class="homeCard">
+    <h2>Riepilogo collezione</h2>
+    <div class="homeStats">
+      <div class="statBox">
+        <div class="statVal" id="statMiei">0</div>
+        <div class="statLbl">In collezione</div>
+      </div>
+      <div class="statBox">
+        <div class="statVal" id="statDesideri">0</div>
+        <div class="statLbl">Lista desideri</div>
+      </div>
+    </div>
+    <div id="homeStimaTot"></div>
+    <div id="homeRevisioni"></div>
+  </div>
+
+  <div class="homeCard">
+    <h2>Chiave API Gemini</h2>
+    <div id="homeKeyStato"></div>
+    <input id="homeKeyInput" type="password" autocomplete="off" placeholder="Inserisci la tua chiave API Gemini">
+    <div class="riga">
+      <button id="homeSalvaKey" type="button">Salva chiave</button>
+      <button id="homeToggleKey" type="button" hidden>Modifica chiave</button>
+    </div>
+  </div>
+</div>
+
+<video id="video" autoplay playsinline muted hidden></video>
 <div id="flash"></div>
-<div id="alto">
+<div id="alto" hidden>
 <div id="barraAlto">
+<button id="tornaHome" class="miniBtn" type="button">Home</button>
 <input id="key" type="password" autocomplete="off" placeholder="Chiave API Gemini">
 <button id="toggleKey" class="miniBtn" type="button" hidden>Chiave</button>
 <button id="espandi" class="miniBtn" type="button" aria-expanded="false">Espandi</button>
@@ -125,7 +197,7 @@ button:disabled{opacity:.55}
 <button id="copiaScheda" type="button">Copia scheda</button>
 </div>
 </div>
-<div id="basso">
+<div id="basso" hidden>
 <div id="conta">Foto 1: inquadra il quadrante</div>
 <div id="scatti"></div>
 <button id="go">Scatta e analizza</button>
@@ -134,7 +206,7 @@ button:disabled{opacity:.55}
 <div class="riga"><button id="sfoglia">Dalla galleria</button><button id="reset" hidden>Altro orologio</button><button id="apri">Cronologia</button></div>
 </div>
 <div id="storia" hidden>
-<button id="chiudi">Torna alla fotocamera</button>
+<button id="chiudi">Torna alla Home</button>
 <button id="esporta">Salva copia su file</button>
 <button id="importa">Ripristina da file</button>
 <button id="excel" type="button">Esporta per Excel (CSV)</button>
@@ -171,14 +243,56 @@ let corrente = null;
 let aperta = null;
 let selezionatiConfronto = [];
 let foto = [], precedente = '', ultimiDati = null, avvisiQualita = [];
+let streamAttivo = null;
 
-try {
-  $('key').value = localStorage.getItem('gkey') || '';
-  if ($('key').value.trim()) {
+function sincronizzaChiaveUI() {
+  const k = ($('key').value || '').trim();
+  if (k) {
     $('key').hidden = true;
     $('toggleKey').hidden = false;
+    $('toggleKey').textContent = 'Chiave';
+    $('homeKeyStato').textContent = 'Chiave API salvata in questo browser.';
+    $('homeKeyInput').hidden = true;
+    $('homeSalvaKey').hidden = true;
+    $('homeToggleKey').hidden = false;
+    $('homeToggleKey').textContent = 'Modifica chiave';
+  } else {
+    $('key').hidden = false;
+    $('toggleKey').hidden = true;
+    $('homeKeyStato').textContent = 'Inserisci la chiave API Gemini per analizzare le foto.';
+    $('homeKeyInput').hidden = false;
+    $('homeSalvaKey').hidden = false;
+    $('homeToggleKey').hidden = true;
   }
+}
+
+try {
+  const savedKey = localStorage.getItem('gkey') || '';
+  $('key').value = savedKey;
+  $('homeKeyInput').value = savedKey;
 } catch (e) {}
+sincronizzaChiaveUI();
+
+$('homeSalvaKey').onclick = () => {
+  const k = $('homeKeyInput').value.trim();
+  $('key').value = k;
+  try {
+    if (k) localStorage.setItem('gkey', k);
+    else localStorage.removeItem('gkey');
+  } catch (e) {}
+  sincronizzaChiaveUI();
+};
+
+$('homeToggleKey').onclick = () => {
+  const mostra = $('homeKeyInput').hidden;
+  $('homeKeyInput').hidden = !mostra;
+  $('homeSalvaKey').hidden = !mostra;
+  $('homeToggleKey').textContent = mostra ? 'Annulla' : 'Modifica chiave';
+  if (mostra) {
+    $('homeKeyInput').value = $('key').value;
+    $('homeKeyInput').focus();
+  }
+};
 
 $('toggleKey').onclick = () => {
   const mostra = $('key').hidden;
@@ -191,6 +305,105 @@ $('espandi').onclick = () => {
   const aperto = $('alto').classList.toggle('espanso');
   $('espandi').textContent = aperto ? 'Riduci' : 'Espandi';
   $('espandi').setAttribute('aria-expanded', String(aperto));
+};
+
+function fermaFotocamera() {
+  if (streamAttivo) {
+    streamAttivo.getTracks().forEach(t => t.stop());
+    streamAttivo = null;
+  }
+  $('video').srcObject = null;
+}
+
+async function avviaFotocamera() {
+  if (streamAttivo) return true;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $('out').textContent = 'Fotocamera non supportata da questo browser. Usa "Dalla galleria".';
+    return false;
+  }
+  try {
+    streamAttivo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } } });
+    $('video').srcObject = streamAttivo;
+    return true;
+  } catch (e) {
+    $('out').textContent = 'Fotocamera non disponibile (' + e.name + '). Consenti l\'accesso oppure usa "Dalla galleria".';
+    return false;
+  }
+}
+
+function aggiornaHome() {
+  const tutte = leggi();
+  const miei = tutte.filter(v => !v.desiderio);
+  const desideri = tutte.filter(v => !!v.desiderio);
+  $('statMiei').textContent = String(miei.length);
+  $('statDesideri').textContent = String(desideri.length);
+
+  const euro = n => n.toLocaleString('it-IT') + ' €';
+  const somma = a => a.reduce((t, n) => t + n, 0);
+  const stime = miei.map(v => valore(v.dati, v.corredo)).filter(Boolean);
+  $('homeStimaTot').textContent = stime.length
+    ? 'Valore stimato collezione: ' + euro(somma(stime.map(x => x[0]))) + ' - ' + euro(somma(stime.map(x => x[1]))) + ' (' + stime.length + ' di ' + miei.length + ')'
+    : (miei.length ? 'Nessuna stima numerica salvata.' : 'Nessun orologio in collezione.');
+
+  const rev = miei.filter(daRevisionare).length;
+  $('homeRevisioni').textContent = rev > 0
+    ? (rev === 1 ? 'Promemoria: 1 orologio ha l\'ultima revisione oltre i 5 anni.' : 'Promemoria: ' + rev + ' orologi hanno l\'ultima revisione oltre i 5 anni.')
+    : '';
+
+  const inCorso = !!(ultimiDati || corrente !== null || foto.length > 0);
+  $('homeInCorso').hidden = !inCorso;
+  if (inCorso) {
+    const titolo = ultimiDati ? [ultimiDati.marca, ultimiDati.modello, ultimiDati.referenza].filter(Boolean).join(' · ') : (foto.length + ' foto pronte per l\'analisi');
+    $('homeInCorsoTesto').textContent = titolo || 'Orologio in lavorazione';
+  }
+}
+
+function mostraVistaCamera(conVideo) {
+  $('home').hidden = true;
+  $('storia').hidden = true;
+  $('video').hidden = false;
+  $('alto').hidden = false;
+  $('basso').hidden = false;
+  if (conVideo) avviaFotocamera();
+}
+
+function mostraHome() {
+  fermaFotocamera();
+  $('storia').hidden = true;
+  $('confrontoModal').hidden = true;
+  $('video').hidden = true;
+  $('alto').hidden = true;
+  $('basso').hidden = true;
+  aggiornaHome();
+  $('home').hidden = false;
+}
+
+$('tornaHome').onclick = mostraHome;
+$('homeScatta').onclick = () => { mostraVistaCamera(true); };
+$('homeGalleria').onclick = () => {
+  if (!$('key').value.trim()) {
+    $('homeKeyInput').hidden = false;
+    $('homeSalvaKey').hidden = false;
+    $('homeKeyStato').textContent = 'Inserisci prima la chiave API Gemini.';
+    $('homeKeyInput').focus();
+    return;
+  }
+  $('galleria').click();
+};
+$('homeCronologia').onclick = () => {
+  fermaFotocamera();
+  $('home').hidden = true;
+  $('esito').textContent = '';
+  $('cerca').value = '';
+  $('ordina').value = 'data_desc';
+  $('quali').value = 'miei';
+  elenco();
+  $('storia').hidden = false;
+};
+$('homeRiprendi').onclick = () => mostraVistaCamera(false);
+$('homeNuovo').onclick = () => {
+  azzera();
+  aggiornaHome();
 };
 
 function feedbackScatto() {
@@ -312,10 +525,6 @@ function mostra(dati) {
   }));
 }
 
-navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } } })
-  .then(flusso => { $('video').srcObject = flusso; })
-  .catch(e => { $('out').textContent = 'Fotocamera non disponibile (' + e.name + '). Consenti l\'accesso e ricarica la pagina.'; });
-
 function aggiungiFoto(item) {
   if (foto.length >= 4) {
     if (ultimiDati) precedente = JSON.stringify(ultimiDati);
@@ -328,8 +537,14 @@ function aggiungiFoto(item) {
 }
 
 async function scatta() {
+  if (!streamAttivo) {
+    const ok = await avviaFotocamera();
+    if (!ok) return;
+    $('out').textContent = 'Fotocamera avviata. Inquadra l\'orologio e premi di nuovo Scatta e analizza.';
+    return;
+  }
   const v = $('video');
-  if (!v.videoWidth) { $('out').textContent = 'La fotocamera non è pronta. Controlla il permesso e ricarica.'; return; }
+  if (!v.videoWidth) { $('out').textContent = 'La fotocamera non è pronta. Attendi un istante e riprova.'; return; }
   if (!$('key').value.trim()) { $('key').hidden = false; $('out').textContent = 'Inserisci prima la chiave.'; return; }
   feedbackScatto();
   const c = document.createElement('canvas');
@@ -362,6 +577,7 @@ $('galleria').onchange = async e => {
   const scelti = [...e.target.files];
   e.target.value = '';
   if (!scelti.length) return;
+  mostraVistaCamera(false);
   let saltate = 0;
   for (const f of scelti.slice(0, 4)) {
     try {
@@ -458,7 +674,6 @@ function collega(dati) {
 
 function leggi() {
   try {
-    // Chi aveva spuntato scatola e documenti passa a "Set completo"
     return (JSON.parse(localStorage.getItem('storia')) || []).map(v => !v.corredo && v.scatola && v.documenti ? { ...v, corredo: 'full_set' } : v);
   } catch (e) { return []; }
 }
@@ -489,7 +704,6 @@ async function salva(dati) {
     const vecchia = prima.dati && valore(prima.dati);
     if (!storico.length && vecchia) storico = [{ giorno: String(prima.data).split(',')[0], st: vecchia }];
     const st = valore(dati);
-    // Una sola riga per giorno
     if (st) storico = [...storico.filter(x => x.giorno !== oggi), { giorno: oggi, st }];
     const voci = [{ ...prima, id, storico, data: new Date().toLocaleString('it-IT'), mini, dati, conFoto }, ...leggi().filter(v => v.id !== id)];
     if (!scrivi(voci)) $('out').textContent = 'Memoria piena: non salvato. Cancella qualche voce dalla cronologia.';
@@ -537,7 +751,6 @@ function testoMargine(dati, prezzo, codiceCorredo) {
   return 'Differenza indicativa vs stima' + suffisso + ': ' + fmt(diffMin) + ' / ' + fmt(diffMax);
 }
 
-// Controllo prezzo: confronta la cifra richiesta con la stima
 function controlla() {
   const v = leggi().find(x => x.id === aperta);
   const chiesto = Number($('richiesta').value);
@@ -558,7 +771,6 @@ function controlla() {
 }
 $('richiesta').oninput = controlla;
 
-// Scheda in PDF: disegna un'immagine e la mette in una pagina
 function righeDi(ctx, testo, larghezza) {
   const righe = [];
   for (const blocco of String(testo).split('\n')) {
@@ -662,7 +874,6 @@ function scheda(id) {
   $('nota').value = v?.nota ?? '';
   $('corredo').value = v?.corredo ?? 'standard';
   $('margine').textContent = v ? testoMargine(v.dati, v.prezzo, v.corredo) : '';
-  aperta = v ? id : null;
   controlla();
   mostraExtra(v);
 }
@@ -745,7 +956,6 @@ function aggiornaBarraConfronto() {
   }
 }
 
-// Trasforma il testo in semplice testo, mai in codice della pagina
 const pulisci = x => String(x).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
 function apriConfrontoModal() {
@@ -827,7 +1037,7 @@ function elenco() {
       collega(v.dati);
       scheda(v.id);
       $('out').textContent = 'Salvato il ' + v.data;
-      $('storia').hidden = true;
+      mostraVistaCamera(false);
     };
     via.type = 'button';
     via.textContent = '✕'; via.className = 'via';
@@ -859,7 +1069,6 @@ $('esporta').onclick = async () => {
 $('excel').onclick = () => {
   const voci = leggi();
   if (!voci.length) { $('esito').textContent = 'Non c\'è ancora niente da esportare.'; return; }
-  // L'apostrofo evita che un testo venga eseguito come formula
   const cella = x => { let t = String(x ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
   const righe = [['Elenco', 'Marca', 'Modello', 'Referenza', 'Anni', 'Stima min', 'Stima max', 'Prezzo pagato', 'Obiettivo', 'Numero di serie', 'Ultima revisione', 'Nota', 'Analizzato il']];
   for (const v of voci) {
@@ -890,16 +1099,23 @@ $('file').onchange = async e => {
     $('esito').textContent = 'Orologi ripristinati: ' + aggiunte.length + ' (totale: ' + leggi().length + ').';
   } catch (err) { $('esito').textContent = 'File non valido: scegli una copia salvata da questa app.'; }
 };
-$('apri').onclick = () => { $('esito').textContent = ''; $('cerca').value = ''; $('ordina').value = 'data_desc'; $('quali').value = 'miei'; elenco(); $('storia').hidden = false; };
-$('chiudi').onclick = () => { $('storia').hidden = true; };
+$('apri').onclick = () => {
+  fermaFotocamera();
+  $('esito').textContent = '';
+  $('cerca').value = '';
+  $('ordina').value = 'data_desc';
+  $('quali').value = 'miei';
+  elenco();
+  $('storia').hidden = false;
+};
+$('chiudi').onclick = mostraHome;
 
 async function analizza() {
   const key = $('key').value.trim();
   if (!key || !foto.length) { $('out').textContent = 'Inserisci la chiave e almeno una foto.'; return; }
   try { localStorage.setItem('gkey', key); } catch (e) {}
-  $('key').hidden = true;
-  $('toggleKey').hidden = false;
-  $('toggleKey').textContent = 'Chiave';
+  $('homeKeyInput').value = key;
+  sincronizzaChiaveUI();
   const occupa = v => ['go', 'reset', 'apri', 'riprova', 'sfoglia'].forEach(id => $(id).disabled = v);
   occupa(true);
   $('riprova').hidden = true;
@@ -959,12 +1175,15 @@ async function analizza() {
   occupa(false);
 }
 
+aggiornaHome();
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(reg => {
     const offriAggiornamento = sw => {
       if (!sw) return;
       $('aggiornaSw').hidden = false;
-      $('aggiornaSw').onclick = () => {
+      $('aggiornaSwHome').hidden = false;
+      $('aggiornaSw').onclick = $('aggiornaSwHome').onclick = () => {
         sw.postMessage({ type: 'SKIP_WAITING' });
       };
     };
