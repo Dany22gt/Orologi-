@@ -48,6 +48,10 @@ button:disabled{opacity:.55}
 .thumb .etichetta{font-size:10px;color:#f5e6b3;text-align:center;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;margin:0;padding:0;border-radius:50%;font-size:12px;line-height:20px;background:#c9a227;color:#111;border:none;font-weight:700;cursor:pointer}
 #mio input{margin-top:8px}
+#extra{margin-top:8px}
+#verdetto{margin-top:6px;font-size:15px;font-weight:700}
+.spunta{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px}
+.spunta input{width:22px;height:22px;margin:0}
 #totale{white-space:pre-line;color:#c9a227}
 #storia,#confrontoModal{position:fixed;inset:0;overflow:auto;padding:12px 12px 80px;background:#111;z-index:8}
 #storia[hidden],#confrontoModal[hidden]{display:none}
@@ -97,6 +101,13 @@ button:disabled{opacity:.55}
 <input id="prezzo" type="number" inputmode="numeric" min="0" placeholder="Prezzo pagato (euro)">
 <input id="nota" autocomplete="off" placeholder="La tua nota">
 <div id="margine"></div>
+</div>
+<div id="extra" hidden>
+<input id="richiesta" type="number" inputmode="numeric" min="0" placeholder="Controllo prezzo: quanto ti chiedono? (euro)">
+<div id="verdetto"></div>
+<button id="condividi" type="button">Condividi scheda (PDF)</button>
+<label class="spunta"><input id="conPrivati" type="checkbox"> Includi prezzo pagato e nota</label>
+<div id="statoScheda"></div>
 </div>
 <div id="prezzi" hidden>
 <a id="ebay" target="_blank" rel="noopener">Venduti eBay</a>
@@ -506,8 +517,123 @@ function testoMargine(dati, prezzo, codiceCorredo) {
   return 'Differenza indicativa vs stima' + suffisso + ': ' + fmt(diffMin) + ' / ' + fmt(diffMax);
 }
 
+// Controllo prezzo: confronta la cifra richiesta con la stima
+function controlla() {
+  const v = leggi().find(x => x.id === aperta);
+  const chiesto = Number($('richiesta').value);
+  const st = v && valore(v.dati, $('corredo').value);
+  let testo = '', colore = '';
+  if (chiesto > 0 && !st) testo = 'Non ho una stima con cui confrontare.';
+  else if (chiesto > 0) {
+    const euro = n => n.toLocaleString('it-IT') + ' €';
+    const perc = (a, b) => { const x = Math.abs(a - b) / b * 100; return x < 1 ? 'meno dell\'1%' : Math.round(x) + '%'; };
+    if (chiesto < st[0]) { testo = 'Sotto la stima: ' + perc(chiesto, st[0]) + ' meno del minimo. Se è molto sotto, controlla bene stato e autenticità.'; colore = '#2ecc71'; }
+    else if (chiesto > st[1]) { testo = 'Sopra la stima: ' + perc(chiesto, st[1]) + ' più del massimo.'; colore = '#e74c3c'; }
+    else { testo = 'Dentro la stima.'; colore = '#f1c40f'; }
+    testo += '\nStima: ' + euro(st[0]) + ' - ' + euro(st[1]) + ' (indicativa, verifica i venduti).';
+  }
+  $('verdetto').textContent = testo;
+  $('verdetto').style.whiteSpace = 'pre-line';
+  $('verdetto').style.color = colore;
+}
+$('richiesta').oninput = controlla;
+
+// Scheda in PDF: disegna un'immagine e la mette in una pagina
+function righeDi(ctx, testo, larghezza) {
+  const righe = [];
+  for (const blocco of String(testo).split('\n')) {
+    let riga = '';
+    for (let parola of blocco.split(/\s+/).filter(Boolean)) {
+      const prova = riga ? riga + ' ' + parola : parola;
+      if (ctx.measureText(prova).width <= larghezza) { riga = prova; continue; }
+      if (riga) righe.push(riga);
+      while (ctx.measureText(parola).width > larghezza) {
+        let n = parola.length - 1;
+        while (n > 1 && ctx.measureText(parola.slice(0, n)).width > larghezza) n--;
+        righe.push(parola.slice(0, n)); parola = parola.slice(n);
+      }
+      riga = parola;
+    }
+    righe.push(riga);
+  }
+  return righe;
+}
+function comePdf(canvas) {
+  const jpg = atob(canvas.toDataURL('image/jpeg', 0.9).split(',')[1]);
+  const w = 595, h = Math.round(canvas.height * w / canvas.width);
+  const disegno = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /I Do Q';
+  const oggetti = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' + w + ' ' + h + ']/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>',
+    '<</Type/XObject/Subtype/Image/Width ' + canvas.width + '/Height ' + canvas.height + '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ' + jpg.length + '>>stream\n' + jpg + '\nendstream',
+    '<</Length ' + disegno.length + '>>stream\n' + disegno + '\nendstream'
+  ];
+  let pdf = '%PDF-1.4\n';
+  const posizioni = oggetti.map((o, i) => { const qui = pdf.length; pdf += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; return qui; });
+  const indice = pdf.length;
+  pdf += 'xref\n0 6\n0000000000 65535 f \n' + posizioni.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('');
+  pdf += 'trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n' + indice + '\n%%EOF';
+  return Uint8Array.from(pdf, c => c.charCodeAt(0));
+}
+async function creaScheda(v, privati) {
+  const sorgenti = foto.length ? foto.map(f => 'data:image/jpeg;base64,' + f.inline_data.data) : [v.mini];
+  const immagini = await Promise.all(sorgenti.map(src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; })));
+  const voci = Object.entries(nomi).filter(([k]) => k !== 'foto' && k !== 'consigli' && v.dati[k]).map(([k, nome]) =>
+    [nome, [].concat(v.dati[k]).map(x => typeof x === 'object' && x !== null ? Object.values(x).join(': ') : x).join('\n')]);
+  const corredo = [...$('corredo').options].find(o => o.value === v.corredo);
+  if (corredo && v.corredo !== 'standard') voci.push(['Corredo', corredo.textContent]);
+  if (privati && v.prezzo) voci.push(['Prezzo pagato', Number(v.prezzo).toLocaleString('it-IT') + ' €']);
+  if (privati && v.nota) voci.push(['Nota', v.nota]);
+  voci.push(['Avvertenza', 'Scheda generata con intelligenza artificiale il ' + new Date().toLocaleDateString('it-IT') + '. Dati e stima sono indicativi: non è una perizia e non attesta l\'autenticità.']);
+
+  const L = 1000, M = 50, lato = 438, c = document.createElement('canvas'), x = c.getContext('2d');
+  x.font = '24px system-ui,sans-serif';
+  const blocchi = voci.map(([nome, t]) => [nome, righeDi(x, t, L - 2 * M)]);
+  const altoFoto = Math.ceil(immagini.length / 2) * (lato + 24);
+  c.width = L;
+  c.height = Math.max(1414, 130 + altoFoto + blocchi.reduce((t, b) => t + 52 + b[1].length * 32, 0) + M);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#111'; x.font = 'bold 36px system-ui,sans-serif';
+  let y = 80;
+  for (const riga of righeDi(x, [v.dati.marca, v.dati.modello].filter(Boolean).join(' ') || 'Orologio', L - 2 * M).slice(0, 1)) x.fillText(riga, M, y);
+  y += 30;
+  immagini.forEach((img, i) => {
+    const k = Math.min(lato / img.width, lato / img.height), w = img.width * k, h = img.height * k;
+    x.drawImage(img, M + (i % 2) * (lato + 24) + (lato - w) / 2, y + Math.floor(i / 2) * (lato + 24) + (lato - h) / 2, w, h);
+  });
+  y += altoFoto;
+  for (const [nome, righe] of blocchi) {
+    y += 30; x.font = 'bold 18px system-ui,sans-serif'; x.fillStyle = '#8a6d0b'; x.fillText(nome.toUpperCase(), M, y);
+    y += 8; x.font = '24px system-ui,sans-serif'; x.fillStyle = '#111';
+    for (const riga of righe) { y += 32; x.fillText(riga, M, y); }
+    y += 14;
+  }
+  return new File([comePdf(c)], 'scheda-orologio-' + new Date().toISOString().slice(0, 10) + '.pdf', { type: 'application/pdf' });
+}
+function scarica(file) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  $('statoScheda').textContent = 'Scheda salvata nei Download: ' + file.name;
+}
+$('condividi').onclick = async () => {
+  const v = leggi().find(x => x.id === aperta);
+  if (!v) return;
+  $('statoScheda').textContent = 'Preparo la scheda...';
+  try {
+    const file = await creaScheda(v, $('conPrivati').checked);
+    if (!navigator.canShare?.({ files: [file] })) { scarica(file); return; }
+    try { await navigator.share({ files: [file] }); $('statoScheda').textContent = ''; }
+    catch (e) { if (e.name === 'AbortError') $('statoScheda').textContent = ''; else scarica(file); }
+  } catch (e) { $('statoScheda').textContent = 'Non sono riuscito a creare la scheda.'; }
+};
+
 function scheda(id) {
   const v = leggi().find(x => x.id === id);
+  if (aperta !== (v ? id : null)) { $('richiesta').value = ''; $('conPrivati').checked = false; }
+  $('extra').hidden = !v;
+  $('statoScheda').textContent = '';
   aperta = v ? id : null;
   $('mio').hidden = !v;
   $('corredoBox').hidden = !v;
@@ -515,6 +641,8 @@ function scheda(id) {
   $('nota').value = v?.nota ?? '';
   $('corredo').value = v?.corredo ?? 'standard';
   $('margine').textContent = v ? testoMargine(v.dati, v.prezzo, v.corredo) : '';
+  aperta = v ? id : null;
+  controlla();
 }
 function annota() {
   const ok = scrivi(leggi().map(v => v.id === aperta ? { ...v, prezzo: $('prezzo').value, nota: $('nota').value, corredo: $('corredo').value } : v));
@@ -524,7 +652,8 @@ function annota() {
     $('margine').textContent = v ? testoMargine(v.dati, v.prezzo, v.corredo) : '';
   }
 }
-$('prezzo').oninput = $('nota').oninput = $('corredo').onchange = annota;
+$('prezzo').oninput = $('nota').oninput = annota;
+$('corredo').onchange = () => { annota(); controlla(); };
 
 function totale(voci) {
   const euro = n => n.toLocaleString('it-IT') + ' €';
