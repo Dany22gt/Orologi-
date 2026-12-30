@@ -36,8 +36,11 @@ button:disabled{opacity:.55}
 .riga{display:flex;gap:8px}
 .riga button{font-size:14px;padding:12px 4px}
 .riga [hidden]{display:none}
-.filtri{display:flex;gap:8px;margin-top:8px;align-items:center}
-.filtri input{flex:1;margin:0}
+.campo{display:block;margin-top:8px;font-size:14px}
+#storico{white-space:pre-line;font-size:14px;margin-top:8px}
+#avvisoRevisione{color:#f1c40f;font-size:14px}
+.filtri{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.filtri input{flex:1;min-width:140px;margin:0}
 .filtri select{width:auto;max-width:46%;margin:0;font-size:14px;padding:12px 8px}
 #barraConfronto{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:8px;padding:8px 10px;border:1px solid #333;border-radius:8px;background:#181818;font-size:13px}
 #apriConfronto{width:auto;margin:0;padding:8px 12px;font-size:13px;background:#c9a227;color:#111;font-weight:700;border:none}
@@ -101,12 +104,19 @@ button:disabled{opacity:.55}
 <input id="prezzo" type="number" inputmode="numeric" min="0" placeholder="Prezzo pagato (euro)">
 <input id="nota" autocomplete="off" placeholder="La tua nota">
 <div id="margine"></div>
+<input id="serie" autocomplete="off" placeholder="Numero di serie">
+<label class="campo">Ultima revisione<input id="revisione" type="date"></label>
+<div id="avvisoRevisione"></div>
+<label class="spunta"><input id="desiderio" type="checkbox"> Non è mio: lista desideri</label>
+<input id="obiettivo" type="number" inputmode="numeric" min="0" placeholder="A quanto lo compreresti (euro)">
+<div id="storico"></div>
+<button id="ristima" type="button">Aggiorna stima</button>
 </div>
 <div id="extra" hidden>
 <input id="richiesta" type="number" inputmode="numeric" min="0" placeholder="Controllo prezzo: quanto ti chiedono? (euro)">
 <div id="verdetto"></div>
 <button id="condividi" type="button">Condividi scheda (PDF)</button>
-<label class="spunta"><input id="conPrivati" type="checkbox"> Includi prezzo pagato e nota</label>
+<label class="spunta"><input id="conPrivati" type="checkbox"> Includi prezzo pagato, serie e nota</label>
 <div id="statoScheda"></div>
 </div>
 <div id="prezzi" hidden>
@@ -127,8 +137,10 @@ button:disabled{opacity:.55}
 <button id="chiudi">Torna alla fotocamera</button>
 <button id="esporta">Salva copia su file</button>
 <button id="importa">Ripristina da file</button>
+<button id="excel" type="button">Esporta per Excel (CSV)</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <div class="filtri">
+<select id="quali" aria-label="Quali orologi"><option value="miei">Collezione</option><option value="desideri">Desideri</option></select>
 <input id="cerca" type="search" autocomplete="off" placeholder="Cerca marca, modello, nota...">
 <select id="ordina" aria-label="Ordina cronologia">
 <option value="data_desc">Più recenti</option>
@@ -248,7 +260,7 @@ async function prepara(file) {
 }
 
 const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano con un oggetto JSON con queste chiavi, tutte di tipo testo tranne stima_min e stima_max, che sono numeri interi in euro senza separatori (null se non determinabile):
-marca, modello, referenza (la più probabile), anni (di produzione), movimento (calibro se noto), carica (automatica, manuale o al quarzo), diametro (della cassa, in mm), materiale (cassa e bracciale o cinturino), vetro, quadrante (colore e particolarità), impermeabilita, effetto_corredo (quanto cambia indicativamente la stima con o senza scatola e documenti), varianti_e_coevita (campanelli d'allarme visivi, coevità di quadrante/sfere/ghiera/cassa/movimento e varianti da verificare, senza dichiarare l'autenticità), stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (Alta, Media o Bassa secondo i criteri qui sotto, poi il perché e cosa servirebbe per salire di livello), consigli (foto o dettagli che aiuterebbero), foto (una riga per ogni foto: che lato o dettaglio si vede e quale informazione aggiunge; se non aggiunge nulla o non si legge, dillo).
+marca, modello, referenza (la più probabile), anni (di produzione), movimento (calibro se noto), carica (automatica, manuale o al quarzo), diametro (della cassa, in mm), materiale (cassa e bracciale o cinturino), vetro, quadrante (colore e particolarità), impermeabilita, effetto_corredo (quanto cambia indicativamente la stima con o senza scatola e documenti), varianti_e_coevita (campanelli d'allarme visivi, coevità di quadrante/sfere/ghiera/cassa/movimento e varianti da verificare, senza dichiarare l'autenticità), stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (Alta, Media o Bassa secondo i criteri qui sotto, poi il perché e cosa servirebbe per salire di livello), consigli (foto o dettagli che aiuterebbero), controlli (da 4 a 6 punti da verificare di persona o con un orologiaio prima di comprare questo modello, senza dare verdetti), foto (una riga per ogni foto: che lato o dettaglio si vede e quale informazione aggiunge; se non aggiunge nulla o non si legge, dillo).
 Le foto mostrano lo stesso orologio da lati diversi (quadrante, cassa, fondello, movimento). Esaminale tutte con la stessa attenzione: cerca su ognuna incisioni, numeri di referenza, punzoni e calibro, e aggiorna referenza, anni, varianti_e_coevita e sicurezza in base all'insieme. Se le foto si contraddicono o mostrano dettagli incoerenti con la referenza ipotizzata, segnalalo.
 Non inventare: se un dato non si legge o non è deducibile, scrivi "non determinabile". Non dichiarare l'autenticità.
 Per movimento, carica, diametro, materiale, vetro e impermeabilita puoi usare le caratteristiche note del modello identificato anche se non si vedono in foto: in quel caso aggiungi "(da scheda del modello)". Non stimare il diametro a occhio dalla foto.
@@ -275,6 +287,7 @@ const nomi = {
   effetto_corredo: 'Con o senza scatola e documenti',
   sicurezza: 'Sicurezza',
   consigli: 'Consigli',
+  controlli: 'Controlli prima di comprare',
   foto: 'Cosa ho letto nelle foto'
 };
 
@@ -471,7 +484,14 @@ async function salva(dati) {
     const mini = senza ? prima.mini : (scatti[0] ? await miniatura(scatti[0]) : prima.mini);
     let conFoto = false;
     if (!senza && scatti.length) try { await scriviFoto(id, scatti); conFoto = true; } catch (e) {}
-    const voci = [{ ...prima, id, data: new Date().toLocaleString('it-IT'), mini, dati, conFoto }, ...leggi().filter(v => v.id !== id)];
+    const oggi = new Date().toLocaleDateString('it-IT');
+    let storico = prima.storico || [];
+    const vecchia = prima.dati && valore(prima.dati);
+    if (!storico.length && vecchia) storico = [{ giorno: String(prima.data).split(',')[0], st: vecchia }];
+    const st = valore(dati);
+    // Una sola riga per giorno
+    if (st) storico = [...storico.filter(x => x.giorno !== oggi), { giorno: oggi, st }];
+    const voci = [{ ...prima, id, storico, data: new Date().toLocaleString('it-IT'), mini, dati, conFoto }, ...leggi().filter(v => v.id !== id)];
     if (!scrivi(voci)) $('out').textContent = 'Memoria piena: non salvato. Cancella qualche voce dalla cronologia.';
     else scheda(id);
   } catch (e) { $('out').textContent = 'Non sono riuscito a salvare in cronologia.'; }
@@ -579,11 +599,12 @@ function comePdf(canvas) {
 async function creaScheda(v, privati) {
   const sorgenti = foto.length ? foto.map(f => 'data:image/jpeg;base64,' + f.inline_data.data) : [v.mini];
   const immagini = await Promise.all(sorgenti.map(src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; })));
-  const voci = Object.entries(nomi).filter(([k]) => k !== 'foto' && k !== 'consigli' && v.dati[k]).map(([k, nome]) =>
+  const voci = Object.entries(nomi).filter(([k]) => k !== 'foto' && k !== 'consigli' && k !== 'controlli' && v.dati[k]).map(([k, nome]) =>
     [nome, [].concat(v.dati[k]).map(x => typeof x === 'object' && x !== null ? Object.values(x).join(': ') : x).join('\n')]);
   const corredo = [...$('corredo').options].find(o => o.value === v.corredo);
   if (corredo && v.corredo !== 'standard') voci.push(['Corredo', corredo.textContent]);
   if (privati && v.prezzo) voci.push(['Prezzo pagato', Number(v.prezzo).toLocaleString('it-IT') + ' €']);
+  if (privati && v.serie) voci.push(['Numero di serie', v.serie]);
   if (privati && v.nota) voci.push(['Nota', v.nota]);
   voci.push(['Avvertenza', 'Scheda generata con intelligenza artificiale il ' + new Date().toLocaleDateString('it-IT') + '. Dati e stima sono indicativi: non è una perizia e non attesta l\'autenticità.']);
 
@@ -643,16 +664,38 @@ function scheda(id) {
   $('margine').textContent = v ? testoMargine(v.dati, v.prezzo, v.corredo) : '';
   aperta = v ? id : null;
   controlla();
+  mostraExtra(v);
 }
+const CAMPI_MIEI = ['serie', 'revisione', 'obiettivo'];
+function daRevisionare(v) {
+  if (!v.revisione || v.desiderio) return false;
+  const limite = new Date(); limite.setFullYear(limite.getFullYear() - 5);
+  return new Date(v.revisione) < limite;
+}
+function mostraExtra(v) {
+  CAMPI_MIEI.forEach(k => $(k).value = v?.[k] ?? '');
+  $('desiderio').checked = !!v?.desiderio;
+  $('obiettivo').hidden = !v?.desiderio;
+  $('avvisoRevisione').textContent = v && daRevisionare(v) ? 'Sono passati più di 5 anni: senti il tuo orologiaio.' : '';
+  const euro = n => n.toLocaleString('it-IT') + ' €';
+  const h = v?.storico || [];
+  $('storico').textContent = h.length > 1 ? 'Stime nel tempo:\n' + h.map(x => x.giorno + ': ' + euro(x.st[0]) + ' - ' + euro(x.st[1])).join('\n') : '';
+}
+$('ristima').onclick = () => {
+  if ($('go').disabled) return;
+  if (!foto.length) { $('out').textContent = 'Per questo orologio non ho le foto: aggiungine una.'; return; }
+  analizza();
+};
 function annota() {
-  const ok = scrivi(leggi().map(v => v.id === aperta ? { ...v, prezzo: $('prezzo').value, nota: $('nota').value, corredo: $('corredo').value } : v));
+  const ok = scrivi(leggi().map(v => v.id === aperta ? { ...v, prezzo: $('prezzo').value, nota: $('nota').value, corredo: $('corredo').value, serie: $('serie').value, revisione: $('revisione').value, obiettivo: $('obiettivo').value, desiderio: $('desiderio').checked } : v));
   if (!ok) $('out').textContent = 'Memoria piena: nota non salvata.';
   else {
     const v = leggi().find(x => x.id === aperta);
     $('margine').textContent = v ? testoMargine(v.dati, v.prezzo, v.corredo) : '';
+    mostraExtra(v);
   }
 }
-$('prezzo').oninput = $('nota').oninput = annota;
+$('prezzo').oninput = $('nota').oninput = $('serie').oninput = $('obiettivo').oninput = $('revisione').onchange = $('desiderio').onchange = annota;
 $('corredo').onchange = () => { annota(); controlla(); };
 
 function totale(voci) {
@@ -734,12 +777,14 @@ $('apriConfronto').onclick = apriConfrontoModal;
 $('chiudiConfronto').onclick = () => { $('confrontoModal').hidden = true; };
 
 function elenco() {
-  const tutte = leggi();
+  const desideri = $('quali').value === 'desideri';
+  const tutte = leggi().filter(v => !!v.desiderio === desideri);
   aggiornaBarraConfronto();
   const q = ($('cerca').value || '').trim().toLowerCase();
-  const filtrate = q ? tutte.filter(v => [v.dati?.marca, v.dati?.modello, v.dati?.referenza, v.dati?.varianti_e_coevita, v.nota].filter(Boolean).join(' ').toLowerCase().includes(q)) : tutte;
+  const filtrate = q ? tutte.filter(v => [v.dati?.marca, v.dati?.modello, v.dati?.referenza, v.dati?.varianti_e_coevita, v.nota, v.serie].filter(Boolean).join(' ').toLowerCase().includes(q)) : tutte;
   const voci = ordinaVoci(filtrate, $('ordina').value);
   totale(voci);
+  if (desideri) $('totale').textContent = '';
   if (!voci.length) { $('lista').textContent = q ? 'Nessun orologio corrisponde alla ricerca.' : 'Nessun orologio salvato.'; return; }
   $('lista').replaceChildren(...voci.map(v => {
     const riga = document.createElement('div'), img = document.createElement('img');
@@ -767,7 +812,7 @@ function elenco() {
     pallino.title = sic.label;
     pallino.setAttribute('aria-label', sic.label);
     testo.className = 'testo';
-    testo.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.prezzo && 'pagato ' + v.prezzo + ' €', v.nota, v.data].filter(Boolean).join(' · ');
+    testo.textContent = [v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.stima, v.prezzo && 'pagato ' + v.prezzo + ' €', v.obiettivo && v.desiderio && 'obiettivo ' + v.obiettivo + ' €', daRevisionare(v) && 'DA REVISIONARE', v.nota, v.data].filter(Boolean).join(' · ');
     apri.append(pallino, testo);
     apri.onclick = async () => {
       if ($('go').disabled) return;
@@ -798,7 +843,7 @@ function elenco() {
     return riga;
   }));
 }
-$('cerca').oninput = elenco;
+$('cerca').oninput = $('quali').onchange = elenco;
 $('ordina').onchange = elenco;
 
 $('esporta').onclick = async () => {
@@ -810,6 +855,19 @@ $('esporta').onclick = async () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   $('esito').textContent = 'Copia di ' + voci.length + ' orologi: ' + a.download + ', nei Download.';
+};
+$('excel').onclick = () => {
+  const voci = leggi();
+  if (!voci.length) { $('esito').textContent = 'Non c\'è ancora niente da esportare.'; return; }
+  // L'apostrofo evita che un testo venga eseguito come formula
+  const cella = x => { let t = String(x ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const righe = [['Elenco', 'Marca', 'Modello', 'Referenza', 'Anni', 'Stima min', 'Stima max', 'Prezzo pagato', 'Obiettivo', 'Numero di serie', 'Ultima revisione', 'Nota', 'Analizzato il']];
+  for (const v of voci) {
+    const st = valore(v.dati, v.corredo) || ['', ''];
+    righe.push([v.desiderio ? 'Desideri' : 'Collezione', v.dati.marca, v.dati.modello, v.dati.referenza, v.dati.anni, st[0], st[1], v.prezzo, v.obiettivo, v.serie, v.revisione, v.nota, v.data]);
+  }
+  scarica(new File(['\ufeff' + righe.map(r => r.map(cella).join(';')).join('\r\n')], 'orologi.csv', { type: 'text/csv' }));
+  $('esito').textContent = 'Creato orologi.csv nei Download.';
 };
 $('importa').onclick = () => $('file').click();
 $('file').onchange = async e => {
@@ -832,7 +890,7 @@ $('file').onchange = async e => {
     $('esito').textContent = 'Orologi ripristinati: ' + aggiunte.length + ' (totale: ' + leggi().length + ').';
   } catch (err) { $('esito').textContent = 'File non valido: scegli una copia salvata da questa app.'; }
 };
-$('apri').onclick = () => { $('esito').textContent = ''; $('cerca').value = ''; $('ordina').value = 'data_desc'; elenco(); $('storia').hidden = false; };
+$('apri').onclick = () => { $('esito').textContent = ''; $('cerca').value = ''; $('ordina').value = 'data_desc'; $('quali').value = 'miei'; elenco(); $('storia').hidden = false; };
 $('chiudi').onclick = () => { $('storia').hidden = true; };
 
 async function analizza() {
