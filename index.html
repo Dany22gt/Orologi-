@@ -537,6 +537,8 @@ async function prepara(file) {
   };
 }
 
+const domandaRapida = `Identifica rapidamente questo orologio dalla sola foto del quadrante. Rispondi in italiano con un oggetto JSON e queste chiavi: marca, modello, referenza, anni, movimento, carica, diametro, materiale, vetro, quadrante, impermeabilita, stima, stima_min, stima_max, sicurezza, consigli, varianti_e_coevita, controlli, foto. stima_min e stima_max devono essere numeri interi in euro o null; tutte le altre chiavi testo. Non inventare dati. La sicurezza riguarda solo l'identificazione: Alta solo se referenza leggibile o dettagli inequivocabili; Media se modello chiaro ma referenza dedotta; Bassa se marca/modello incerti. Se un dato non è determinabile scrivi "non determinabile". Non dichiarare l'autenticità. Indica che questa è una prima identificazione basata sul quadrante e che eventuali dettagli aggiuntivi possono modificarla.`;
+
 const domanda = `Sei un esperto di orologi. Analizza le foto e rispondi in italiano con un oggetto JSON con queste chiavi, tutte di tipo testo tranne stima_min e stima_max, che sono numeri interi in euro senza separatori (null se non determinabile):
 marca, modello, referenza (la più probabile), anni (di produzione), movimento (calibro se noto), carica (automatica, manuale o al quarzo), diametro (della cassa, in mm), materiale (cassa e bracciale o cinturino), vetro, quadrante (colore e particolarità), impermeabilita, effetto_corredo (quanto cambia indicativamente la stima con o senza scatola e documenti), varianti_e_coevita (campanelli d'allarme visivi, coevità di quadrante/sfere/ghiera/cassa/movimento e varianti da verificare, senza dichiarare l'autenticità), stima (di mercato indicativa in euro, come intervallo), stima_min, stima_max, sicurezza (Alta, Media o Bassa secondo i criteri qui sotto, poi il perché e cosa servirebbe per salire di livello), consigli (foto o dettagli che aiuterebbero), controlli (da 4 a 6 punti da verificare di persona o con un orologiaio prima di comprare questo modello, senza dare verdetti), foto (una riga per ogni foto: che lato o dettaglio si vede e quale informazione aggiunge; se non aggiunge nulla o non si legge, dillo).
 Le foto mostrano lo stesso orologio da lati diversi (quadrante, cassa, fondello, movimento). Esaminale tutte con la stessa attenzione: cerca su ognuna incisioni, numeri di referenza, punzoni e calibro, e aggiorna referenza, anni, varianti_e_coevita e sicurezza in base all'insieme. Se le foto si contraddicono o mostrano dettagli incoerenti con la referenza ipotizzata, segnalalo.
@@ -1230,11 +1232,12 @@ async function analizza() {
     scheda(null);
   }
   const notaQualita = avvisiQualita.length ? '\nAttenzione ottica: ' + avvisiQualita.join(' · ') : '';
-  $('out').textContent = (ultimiDati ? 'Aggiorno analisi con ' : 'Sto analizzando ') + foto.length + ' foto...' + notaQualita;
-  try {
-    const extra = precedente ? '\nDati già raccolti su questo orologio da foto non più disponibili, da precisare con le nuove:\n' + precedente : '';
-    const parts = [{ text: domanda + extra }, ...foto.flatMap((f, i) => [{ text: 'Foto ' + (i + 1) + ' di ' + foto.length + ' (' + (guidaFoto[i] || 'Dettaglio') + '):' }, f])];
-    const chiama = async (modello, secondi) => {
+  const inizio = Date.now();
+  const chiama = async (prompt, immagini, tempo) => {
+    const parts = [{ text: prompt }, ...immagini.flatMap((f, i) => [
+      { text: 'Foto ' + (i + 1) + ' (' + (guidaFoto[i] || 'Dettaglio') + '):' }, f
+    ])];
+    const esegui = async (modello, secondi) => {
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), secondi * 1000);
       try {
@@ -1244,35 +1247,70 @@ async function analizza() {
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json' } })
         });
-        return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
+        return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})), modello };
       } finally { clearTimeout(timer); }
     };
-    const inizio = Date.now();
-    let r, leggero = false, motivo = '';
-    try { r = await chiama('gemini-flash-latest', 25); }
+    let r;
+    try { r = await esegui('gemini-flash-latest', tempo); }
     catch (e) { if (e.name !== 'AbortError') throw e; }
+    let motivo = '';
     if (!r || r.status === 429 || r.status >= 500) {
-      leggero = true;
-      motivo = !r ? 'nessuna risposta entro 25 secondi' : r.status === 429 ? 'quota esaurita (429)' : 'server sovraccarico (' + r.status + ')';
-      if (r?.j.error?.message) motivo += ': ' + r.j.error.message.slice(0, 200);
-      $('out').textContent = 'Provo il modello leggero. Motivo: ' + motivo + notaQualita;
-      r = await chiama('gemini-flash-lite-latest', 45);
+      motivo = !r ? 'tempo scaduto' : r.status === 429 ? 'quota esaurita (429)' : 'server sovraccarico (' + r.status + ')';
+      r = await esegui('gemini-flash-lite-latest', Math.max(35, tempo));
     }
-    const j = r.j;
-    if (!r.ok) throw new Error(j.error?.message || r.status);
-    const testo = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
-    if (!testo) throw new Error('Nessuna risposta, riprova.');
+    if (!r.ok) throw new Error(r.j.error?.message || ('Errore API ' + r.status));
+    const testo = r.j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
+    if (!testo) throw new Error('Nessuna risposta dal modello.');
     let dati = JSON.parse(testo);
     if (Array.isArray(dati)) dati = dati[0];
     if (!dati || typeof dati !== 'object') throw new Error('Risposta non valida dal modello.');
-    ultimiDati = dati;
-    mostra(dati);
+    return { dati, modello: r.modello, motivo };
+  };
+  const referenzaIncerta = v => {
+    const s = String(v || '').toLowerCase();
+    return !s || /non determinabile|non identificabile|incerta|incerto|sconosciuta|da verificare|non leggibile/.test(s);
+  };
+  const richiedeApprofondimento = d => {
+    const sicurezza = String(d.sicurezza || '').trim().toLowerCase();
+    return !sicurezza.startsWith('alta') ||
+      referenzaIncerta(d.referenza) ||
+      referenzaIncerta(d.marca) ||
+      referenzaIncerta(d.modello);
+  };
+  try {
+    $('out').textContent = 'Prima identificazione dal quadrante...';
+    let rapido = await chiama(domandaRapida, [foto[0]], 20);
+    const datiRapidi = rapido.dati;
+    let datiFinali = datiRapidi;
+    let notaModello = rapido.motivo ? ' (modello leggero: ' + rapido.motivo + ')' : '';
+    let approfondito = false;
+
+    if (richiedeApprofondimento(datiRapidi) && foto.length > 1) {
+      $('out').textContent = 'Prima identificazione completata. Sicurezza non sufficiente: avvio automaticamente l’analisi approfondita di tutte le ' + foto.length + ' foto...';
+      const extra = precedente ? '\nDati già raccolti su questo orologio da foto non più disponibili, da precisare con le nuove:\n' + precedente : '';
+      try {
+        const completo = await chiama(domanda + extra, foto, 35);
+        datiFinali = completo.dati;
+        approfondito = true;
+        if (completo.motivo) notaModello += ' (approfondimento con modello leggero: ' + completo.motivo + ')';
+      } catch (e) {
+        datiFinali = datiRapidi;
+        notaModello += '\nApprofondimento automatico non riuscito: ' + e.message + '. È stato conservato il risultato della prima analisi.';
+      }
+    } else if (richiedeApprofondimento(datiRapidi)) {
+      notaModello += '\nLa sicurezza è limitata e non ci sono altre foto da approfondire. Aggiungi foto del fondello, del profilo o del movimento e riprova.';
+    } else {
+      notaModello += '\nIdentificazione iniziale ad alta sicurezza: approfondimento non necessario.';
+    }
+
+    ultimiDati = datiFinali;
+    mostra(datiFinali);
     const secondi = Math.round((Date.now() - inizio) / 1000);
-    $('out').textContent = 'Risposta in ' + secondi + ' secondi (' + (leggero ? 'modello leggero' : 'modello principale') + ').' + (leggero ? '\nMeno preciso. Motivo: ' + motivo : '') + notaQualita;
-    collega(dati);
-    await salva(dati);
+    $('out').textContent = (approfondito ? 'Analisi approfondita completata' : 'Analisi completata') + ' in ' + secondi + ' secondi.' + notaModello + notaQualita;
+    collega(datiFinali);
+    await salva(datiFinali);
   } catch (e) {
-    $('out').textContent = (e.name === 'AbortError' ? 'Troppo tempo, tocca Riprova analisi.' : 'Errore: ' + e.message) + notaQualita;
+    $('out').textContent = (e.name === 'AbortError' ? 'Tempo scaduto. Tocca Riprova analisi.' : 'Errore: ' + e.message) + notaQualita;
     $('riprova').hidden = false;
     const v = leggi().find(x => x.id === corrente);
     if (v) { mostra(v.dati); collega(v.dati); scheda(v.id); }
