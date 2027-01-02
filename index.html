@@ -57,6 +57,8 @@ button:disabled{opacity:.55}
 .riga button{font-size:14px;padding:12px 4px}
 .riga [hidden]{display:none}
 .campo{display:block;margin-top:8px;font-size:14px}
+#menuEsporta{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+#menuEsporta[hidden]{display:none}
 #storico{white-space:pre-line;font-size:14px;margin-top:8px}
 #avvisoRevisione{color:#f1c40f;font-size:14px}
 .filtri{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
@@ -215,9 +217,12 @@ button:disabled{opacity:.55}
 </div>
 <div id="storia" hidden>
 <button id="chiudi">Torna alla Home</button>
-<button id="esporta">Salva copia su file</button>
-<button id="importa">Ripristina da file</button>
-<button id="excel" type="button">Esporta per Excel (CSV)</button>
+<button id="esportaMenu" type="button">Esporta</button>
+<div id="menuEsporta" hidden>
+<button id="esporta" type="button">Copia completa su file</button>
+<button id="excel" type="button">Excel (CSV)</button>
+<button id="importa" type="button">Ripristina da file</button>
+</div>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <div class="filtri">
 <select id="quali" aria-label="Quali orologi"><option value="miei">Collezione</option><option value="desideri">Desideri</option></select>
@@ -1162,6 +1167,8 @@ function elenco() {
 }
 $('cerca').oninput = $('quali').onchange = elenco;
 $('ordina').onchange = elenco;
+
+$('esportaMenu').onclick = () => { $('menuEsporta').hidden = !$('menuEsporta').hidden; };
 
 $('esporta').onclick = async () => {
   const voci = leggi();
