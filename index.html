@@ -1285,8 +1285,14 @@ async function analizza() {
       referenzaIncerta(d.modello);
   };
   try {
-    $('out').textContent = 'Prima identificazione dal quadrante...';
-    let rapido = await chiama(domandaRapida, [foto[0]], 20);
+    let secondi1 = 0;
+    const timerAttesa = setInterval(() => {
+      secondi1++;
+      $('out').textContent = 'Prima identificazione dal quadrante... (' + secondi1 + ' s)' + notaQualita;
+    }, 1000);
+    let rapido;
+    try { rapido = await chiama(domandaRapida, [foto[0]], 30); }
+    finally { clearInterval(timerAttesa); }
     const datiRapidi = rapido.dati;
     let datiFinali = datiRapidi;
     let notaModello = rapido.motivo ? ' (modello leggero: ' + rapido.motivo + ')' : '';
@@ -1296,7 +1302,7 @@ async function analizza() {
       $('out').textContent = 'Prima identificazione completata. Sicurezza non sufficiente: avvio automaticamente l’analisi approfondita di tutte le ' + foto.length + ' foto...';
       const extra = precedente ? '\nDati già raccolti su questo orologio da foto non più disponibili, da precisare con le nuove:\n' + precedente : '';
       try {
-        const completo = await chiama(domanda + extra, foto, 35);
+        const completo = await chiama(domanda + extra, foto, 45);
         datiFinali = completo.dati;
         approfondito = true;
         if (completo.motivo) notaModello += ' (approfondimento con modello leggero: ' + completo.motivo + ')';
